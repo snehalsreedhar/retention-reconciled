@@ -1,0 +1,25 @@
+# Data never goes in git: commit the download script and checksums instead
+data/
+*.7z
+*.xml
+!tests/fixtures/*.xml
+*.parquet
+
+# Python
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+*.egg-info/
+.pytest_cache/
+.ruff_cache/
+.ipynb_checkpoints/
+
+# Cached specification results (stage 2) are rebuilt by make
+cache/
+
+# OS / editor
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/
