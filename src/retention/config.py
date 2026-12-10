@@ -16,7 +16,8 @@ PARQUET_DIR = ROOT / "data" / "parquet"
 # https://meta.stackexchange.com/questions/224873 and record it in docs/data_log.md.
 DUMP_ID = "stackexchange_20260331"
 DUMP_DATE = "2026-03-31"  # last day of content in that dump
-ARCHIVE_BASE_URL = f"https://archive.org/download/{DUMP_ID}"
+# Community releases keep their files in a subfolder named after the release.
+ARCHIVE_BASE_URL = f"https://archive.org/download/{DUMP_ID}/{DUMP_ID}"
 
 # Full text (Title, Tags, Body) is kept only for questions posted on or after this date.
 # Slim post rows (ids, types, owners, dates) are kept for ALL years, because deciding whether
@@ -31,7 +32,7 @@ NETWORK_EPOCH = "2008-07-31"
 class Site:
     key: str  # short name used for folders and in SQL
     host: str  # site host as it appears in dump file names
-    split_archives: bool  # Stack Overflow ships one .7z per table; other sites ship one .7z
+    split_archives: bool = False  # True only for releases that ship one .7z per table
 
     def archive_for(self, table: str) -> str:
         """Archive file holding `table` ("Posts" or "Users")."""
@@ -47,9 +48,9 @@ class Site:
 SITES: dict[str, Site] = {
     s.key: s
     for s in [
-        Site("stackoverflow", "stackoverflow.com", split_archives=True),
-        Site("ru_stackoverflow", "ru.stackoverflow.com", split_archives=False),
-        Site("math", "math.stackexchange.com", split_archives=False),
-        Site("mathoverflow", "mathoverflow.net", split_archives=False),
+        Site("stackoverflow", "stackoverflow.com"),
+        Site("ru_stackoverflow", "ru.stackoverflow.com"),
+        Site("math", "math.stackexchange.com"),
+        Site("mathoverflow", "mathoverflow.net"),
     ]
 }

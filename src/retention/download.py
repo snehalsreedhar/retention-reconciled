@@ -3,11 +3,12 @@
     python -m retention.download                # all sites in config.SITES
     python -m retention.download --sites math   # one site
 
-Resumes partial downloads. The Stack Overflow Posts archive is the big one (tens of GB);
+Resumes partial downloads. The Stack Overflow archive is the big one (~69 GB for the 2026-03-31 release);
 if archive.org is slow, use the torrent for the same release instead and drop the files into
 data/raw/<DUMP_ID>/ - this script will skip anything already complete and still hash it.
 
-Compare the printed sha256 values against the community list:
+Compare the printed md5 values against archive.org's listing for the release
+(https://archive.org/metadata/<DUMP_ID>), or the sha256 values against the community list:
 https://github.com/LunarWatcher/se-data-dump-transformer/blob/master/docs/meta/Hashes.md
 """
 
@@ -59,12 +60,14 @@ def download(url: str, dest: Path) -> None:
     print()
 
 
-def sha256(path: Path) -> str:
-    h = hashlib.sha256()
+def hashes(path: Path) -> dict[str, str]:
+    """sha256 for the record; md5 to compare against archive.org's own file listing."""
+    sha, md5 = hashlib.sha256(), hashlib.md5()
     with path.open("rb") as f:
         while chunk := f.read(CHUNK):
-            h.update(chunk)
-    return h.hexdigest()
+            sha.update(chunk)
+            md5.update(chunk)
+    return {"sha256": sha.hexdigest(), "md5": md5.hexdigest()}
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -85,8 +88,8 @@ def main(argv: list[str] | None = None) -> int:
                 print(f"{name}")
                 download(f"{config.ARCHIVE_BASE_URL}/{name}", dest)
             if dest.exists():
-                sums[name] = {"sha256": sha256(dest), "bytes": dest.stat().st_size}
-                print(f"  sha256 {sums[name]['sha256']}")
+                sums[name] = {**hashes(dest), "bytes": dest.stat().st_size}
+                print(f"  md5 {sums[name]['md5']}  sha256 {sums[name]['sha256']}")
 
     checksum_file.write_text(json.dumps(sums, indent=2, sort_keys=True))
     print(f"\nChecksums written to {checksum_file}. Copy them into docs/data_log.md.")
