@@ -217,7 +217,9 @@ def convert_users(stream: IO[bytes], out_dir: Path) -> dict:
 
 
 def sevenzip() -> str:
-    exe = os.environ.get("SEVENZIP") or shutil.which("7z") or shutil.which("7za")
+    exe = os.environ.get("SEVENZIP") or next(
+        (p for p in map(shutil.which, ("7z", "7zz", "7za")) if p), None
+    )
     if not exe:
         sys.exit("7-Zip command line not found: install it or set SEVENZIP to 7z's full path.")
     return exe

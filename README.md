@@ -20,7 +20,7 @@ data/            not in git: raw .7z archives and converted parquet
 
 ## Reproduce
 
-Needs Python 3.11+ and the 7-Zip command line (`7z` on PATH, or set `SEVENZIP` to its full path).
+Needs Python 3.11+ and the 7-Zip command line (`7z`, or `7zz` from `brew install sevenzip`, on PATH, or set `SEVENZIP` to its full path).
 
 ```bash
 pip install -e ".[dev]"
