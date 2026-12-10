@@ -16,8 +16,10 @@ from __future__ import annotations
 
 import argparse
 import hashlib
+import http.client
 import json
 import sys
+import time
 import urllib.error
 import urllib.request
 from pathlib import Path
@@ -42,22 +44,41 @@ def remote_size(url: str) -> int | None:
         raise
 
 
-def download(url: str, dest: Path) -> None:
+def download(url: str, dest: Path, max_attempts: int = 50) -> bool:
+    """Download url to dest, resuming after dropped connections. True if complete."""
     total = remote_size(url)
-    have = dest.stat().st_size if dest.exists() else 0
-    if total is not None and have == total:
-        print(f"  already complete: {dest.name}")
-        return
-    headers = {"Range": f"bytes={have}-"} if have else {}
-    req = urllib.request.Request(url, headers=headers)
-    with urllib.request.urlopen(req, timeout=60) as resp, dest.open("ab" if have else "wb") as f:
-        done = have
-        while chunk := resp.read(CHUNK):
-            f.write(chunk)
-            done += len(chunk)
-            if total:
-                print(f"\r  {dest.name}: {done / 1e9:.2f} / {total / 1e9:.2f} GB", end="")
+    for attempt in range(1, max_attempts + 1):
+        have = dest.stat().st_size if dest.exists() else 0
+        if total is not None and have >= total:
+            break
+        headers = {"Range": f"bytes={have}-"} if have else {}
+        try:
+            req = urllib.request.Request(url, headers=headers)
+            with urllib.request.urlopen(req, timeout=60) as resp:
+                # 206 = server honoured the resume; 200 = it's sending the whole file again.
+                mode = "ab" if have and resp.status == 206 else "wb"
+                done = have if mode == "ab" else 0
+                with dest.open(mode) as f:
+                    while chunk := resp.read(CHUNK):
+                        f.write(chunk)
+                        done += len(chunk)
+                        if total:
+                            print(f"\r  {dest.name}: {done / 1e9:.2f} / {total / 1e9:.2f} GB", end="")
+        except (OSError, http.client.HTTPException) as e:  # dropped/reset/timed-out connection
+            print(f"\n  connection lost ({type(e).__name__}); retrying ({attempt}/{max_attempts})")
+            time.sleep(min(60, 5 * attempt))
+            continue
+        if total is None:
+            break
+        if dest.stat().st_size < total:
+            print(f"\n  stream ended early; resuming ({attempt}/{max_attempts})")
+            time.sleep(5)
     print()
+    have = dest.stat().st_size if dest.exists() else 0
+    if total is not None and have != total:
+        print(f"  INCOMPLETE: {dest.name} has {have:,} of {total:,} bytes. Run the command again to resume.")
+        return False
+    return True
 
 
 def hashes(path: Path) -> dict[str, str]:
@@ -81,18 +102,25 @@ def main(argv: list[str] | None = None) -> int:
     checksum_file = out_dir / "checksums.json"
     sums = json.loads(checksum_file.read_text()) if checksum_file.exists() else {}
 
+    incomplete = []
     for key in args.sites:
         for name in config.SITES[key].archives():
             dest = out_dir / name
             if not args.no_download:
                 print(f"{name}")
-                download(f"{config.ARCHIVE_BASE_URL}/{name}", dest)
+                if not download(f"{config.ARCHIVE_BASE_URL}/{name}", dest):
+                    incomplete.append(name)
+                    sums.pop(name, None)
+                    continue
             if dest.exists():
                 sums[name] = {**hashes(dest), "bytes": dest.stat().st_size}
                 print(f"  md5 {sums[name]['md5']}  sha256 {sums[name]['sha256']}")
 
     checksum_file.write_text(json.dumps(sums, indent=2, sort_keys=True))
     print(f"\nChecksums written to {checksum_file}. Copy them into docs/data_log.md.")
+    if incomplete:
+        print(f"Not finished: {', '.join(incomplete)}. Don't convert until these complete.")
+        return 1
     return 0
 
 

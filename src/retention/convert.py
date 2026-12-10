@@ -239,14 +239,18 @@ def open_table(site: config.Site, table: str, raw_dir: Path) -> Iterator[IO[byte
     proc = subprocess.Popen(
         [sevenzip(), "e", "-so", str(archive), f"{table}.xml"],
         stdout=subprocess.PIPE,
-        stderr=subprocess.DEVNULL,
+        stderr=subprocess.PIPE,
     )
     try:
         yield proc.stdout
     finally:
         proc.stdout.close()
         if proc.wait() not in (0, None):
-            raise RuntimeError(f"7z failed extracting {table}.xml from {archive}")
+            err = proc.stderr.read().decode(errors="replace").strip()
+            raise RuntimeError(
+                f"7z failed extracting {table}.xml from {archive} "
+                f"(often an incomplete download; re-run retention.download): {err}"
+            )
 
 
 def convert_site(site: config.Site, raw_dir: Path, out_root: Path) -> dict:
