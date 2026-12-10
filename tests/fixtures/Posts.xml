@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<posts>
+  <row Id="1" PostTypeId="1" CreationDate="2015-03-02T10:00:00.123" Score="5" OwnerUserId="10" Title="Old question" Tags="&lt;python&gt;&lt;pandas&gt;" Body="&lt;p&gt;old&lt;/p&gt;" />
+  <row Id="2" PostTypeId="2" ParentId="1" CreationDate="2015-03-02T11:00:00.000" Score="3" OwnerUserId="11" Body="&lt;p&gt;answer&lt;/p&gt;" />
+  <row Id="3" PostTypeId="1" CreationDate="2021-06-15T08:30:00" Score="1" OwnerUserId="12" Title="New question" Tags="|sql|duckdb|" Body="&lt;p&gt;why&lt;/p&gt;&lt;pre&gt;&lt;code&gt;SELECT 1&lt;/code&gt;&lt;/pre&gt;" />
+  <row Id="4" PostTypeId="2" ParentId="3" CreationDate="2021-06-15T09:00:00.000" Score="2" OwnerUserId="10" Body="&lt;p&gt;because&lt;/p&gt;" />
+  <row Id="5" PostTypeId="1" CreationDate="2022-12-20T23:59:59.999" Score="0" OwnerDisplayName="deleted-user" Title="Orphaned owner" Tags="|r|" Body="&lt;p&gt;hi&lt;/p&gt;" />
+  <row Id="6" PostTypeId="5" CreationDate="2019-01-01T00:00:00.000" Score="0" OwnerUserId="-1" Body="&lt;p&gt;tag wiki&lt;/p&gt;" />
+  <row Id="1000000001" PostTypeId="1" CreationDate="2025-06-01T00:00:00.000" Score="1" OwnerUserId="-1" LastEditorUserId="-1" Title="Fabricated" Tags="|fake|" Body="&lt;p&gt;fake&lt;/p&gt;" ContentLicense="CC BY-SA 4.0" />
+  <row Id="1000000010" PostTypeId="2" ParentId="1000000001" CreationDate="2025-06-01T00:00:00.000" Score="1" OwnerUserId="-1" LastEditorUserId="-1" Body="&lt;p&gt;fake&lt;/p&gt;" ContentLicense="CC BY-SA 4.0" />
+</posts>
