@@ -58,8 +58,19 @@ more often than veterans', so newcomer metrics are computed on survivors. Fabric
 
 ### Stage 0: Data
 
-_One paragraph, written the day the stage finishes: dump release used, rows per site,
-watermark rows removed, any check that needed a tolerance and why, and anything surprising._
+The data come from the 2026-03-31 community release of the Stack Exchange data dump
+(archive.org item `stackexchange_20260331`); all four archives match archive.org's MD5s.
+Converting `Posts` and `Users` gives 60.2M Stack Overflow questions and answers (all years)
+and 31.0M users, against 0.98M posts and 0.56M users for Russian Stack Overflow, 3.93M and
+1.59M for Mathematics, and 0.37M and 0.50M for MathOverflow. No watermark rows turned up on
+any site, and every site uses the older `<a><b>` tag format. The data checks needed almost no
+tolerance: every answer points to a question in the dump, and only 3 of 64M owned posts
+(1 on Stack Overflow, 2 on Mathematics) point to an owner missing from `Users`. What the dump
+cannot show matters more: 1.7–4.5% of posts have no owner because the account was deleted, and
+deleted posts are absent altogether, a share that keeps rising (Pospisil 2026 reports 33.5% of
+2017 Stack Overflow questions deleted against 52.9% of 2026 questions). One deviation from the
+plan: post ids, types, owners and dates are kept for every year, not just from 2020, because
+deciding who is a newcomer needs each user's full history.
 
 ### Stage 1: The newcomer table
 
@@ -70,5 +81,17 @@ watermark rows removed, any check that needed a tolerance and why, and anything 
 retention outcomes (any post / question / answer within 90 and 365 days). An outcome is NULL
 unless its whole follow-up window lies inside the dump.
 
-_One paragraph, written the day the stage finishes._
+On Stack Overflow the table holds 1.47M first-question newcomers, 1.93M first-post newcomers
+and 19.6M new accounts arriving since January 2020. Under the main definition (first question,
+any post within a year), 43.8% of newcomers who arrived before ChatGPT's release came back,
+against 30.9% of those arriving from December 2022 to March 2025. The monthly rate fell from
+about 47% in early 2020 to about 23% in early 2025, but it was already sliding before ChatGPT
+(to about 40% by late 2022). Stack Overflow moved with Russian Stack Overflow and Mathematics
+until late 2022 and has sat below both since mid-2023; Russian Stack Overflow itself declined
+steadily through 2020–22, which matters if it is used as a control. The newcomer pool also
+shrank about eightfold, from 31.6k new askers in January 2020 to 3.8k in March 2025, so who
+arrives has changed as much as whether they stay (stage 3). The definition matters too: by
+account creation the rate falls from 13.7% to 3.7%, and on the comparison sites most new
+accounts never post at all, which is why that definition is left out of the stage 2 grid.
+These are raw rates, not effects.
 
