@@ -6,39 +6,136 @@ drop survives reasonable counterfactuals (the slide that began before ChatGPT, a
 comparison sites), and how much of it is a different kind of newcomer arriving versus
 newcomers behaving differently.
 
-> Work in progress. Headline, memo and metric contract will go here at the end of stage 4.
+**Headline.** Across 72 pre-registered specifications, ChatGPT's effect on Stack Overflow's
+newcomer retention ranges from **−4.8 to −17.9 percentage points** (median −9.2; primary
+specification −10.0, or 24% below the counterfactual). The retention window matters most. The
+raw before/after drop is **15.0 points**, and essentially **none of the drop reflects who
+arrived rather than how they behaved**: +0.1 of a −12.5 point drop, and a median 4% of the
+effect.
+
+**Read first:** [PM memo](docs/memo.md) (one page) · [Metric contract](docs/metric_contract.md)
+(which retention definitions to use, and why)
+
+## The curve
+
+![Newcomer retention effect across 72 pre-registered specifications](reports/figures/stage2_specification_curve.png)
+
+Each dot is one specification: newcomer definition × retention outcome × counterfactual ×
+pre-period start × post-period end ([`docs/grid.md`](docs/grid.md)). The dashed lines mark the
+published designs, run on the same data: **P**, Pospisil's before/after design (−15.0); **R**, the
+Research Square design applied to Stack Overflow (−15.6; their own figure is for AI and Data
+Science Stack Exchange); and **U**, a Russian Stack Overflow control (−2.9 on 90-day retention,
+which shows Russian Stack Overflow fell too). Every interval is below zero, and the joint
+forced-null bootstrap rejects "no effect" (one-sided p ≈ 0.002 on all three statistics). The
+retention window explains 26% of the spread, the post-period end 11% and the counterfactual 7%.
+The newcomer definition explains nothing, and interactions explain the remaining 53%: the most
+extreme estimates all extend a gap trend fitted on 17 post-COVID months.
+
+## The decomposition
+
+![Raw retention change split into composition and unexplained parts](reports/figures/stage3_decomposition.png)
+
+DiNardo-Fortin-Lemieux reweighting on 74 arrival features (tags, question length, code, timing,
+account age; never answered or closed status, which are outcomes). Post-ChatGPT newcomers
+(December 2022 to May 2024) are reweighted to the July 2020 to November 2021 mix. The raw
+one-year drop is −12.5 points (44.5% → 32.0%). Composition accounts for +0.1 of it (95%
+month-bootstrap interval +0.0 to +0.3), or −0.4 when valued at pre-period retention. The
+remainder is unexplained. **Common support:** 2.1% of post-period newcomers (6,387) have no close
+pre-period match, and they retain like
+everyone else (32.3% against 32.0%). For 2024-06 to 2025-03 arrivals the share is 5.5%, and
+composition offsets part of a larger drop (+1.4 of −19.5). Split the stage 2 *effect* instead of
+the raw drop and the median composition share is 4% across 18 specifications
+(details under Stage 3 below).
+
+## Pre-registration and deviations
+
+The specification grid ([`docs/grid.md`](docs/grid.md)) and the decomposition plan
+([`docs/decomposition.md`](docs/decomposition.md)) were committed before their estimates were
+run. Every departure is logged there, with whether it was decided before or after seeing
+results:
+
+- **Wrong file at tag `grid-v1`** (process error, found after the stage 2 estimates). The tag
+  holds a superseded draft. The grid actually used was committed in code (`10e1e59`) a minute
+  before the first estimate, and is documented and tagged `grid-v1.1`. No grid choice changed.
+- **Changes from the original plan, all before the lock:** Russian Stack Overflow moved from a
+  grid option to a reference point (its own 2022 shock overlaps every 365-day pre-period); a
+  forced-null block bootstrap replaced the permutation test (one treated site, so nothing to
+  permute); account-creation newcomers and answer-based retention left the grid; the newcomer
+  table was rebuilt from 2018.
+- **Stage 3:** one primary point estimate was seen while timing the code, before the plan was
+  committed. Nothing in the plan changed after it.
+- **Stage 4:** `make all` redrew the stage 1 chart from the 2018 table (the committed one was
+  drawn before the rebuild). It adds 2018–19 rows and leaves every existing row unchanged.
+  Staging Ground's launch to all new askers was confirmed as 2024-06-04, which matches the
+  grid's post-period cut.
+
+## How I could be wrong
+
+- **Observational design, one treated site.** The effect rests on the counterfactual. Against the
+  maths sites, Stack Overflow had already drifted about two points lower over 2018–21; the trend
+  options absorb that, but a linear trend extended for years can create or erase an effect.
+- **Contaminated controls.** The maths sites were partly exposed too (Pospisil finds them 31%
+  below their own question trends), so benchmark-based estimates may understate the effect.
+  Russian Stack Overflow is a weak control (U above).
+- **Deleted content is missing.** Newcomers' posts are deleted more often, and the share keeps
+  rising (Pospisil: 33.5% of 2017 questions deleted against 52.9% of 2026 questions), so every
+  metric here is computed on survivors.
+- **Unobserved composition.** Arrival features predict individual retention only modestly (AUC
+  0.61). A shift in skill, motivation or having tried ChatGPT first would sit in the
+  "unexplained" part, not in composition.
+- **Confounded launches.** Staging Ground (all new askers, 2024-06-04) and the Gemini-based
+  Question Assistant (announced January 2025) fall inside the later cohorts. The post-period-end
+  option removes only the first.
+- **My reading of other studies.** The Research Square paper doesn't define "newcomer", so
+  reference point R uses my best reading of its design.
+- **Newer work.** A check on 2026-12-11 found no newer counterfactual estimate of newcomer
+  retention. Recent related work studies expert contributors (Ching, University of Auckland,
+  2026) and question content (Helic & Santos, *Journal of Systems and Software*, 2026).
+  Re-check before publishing.
+
+## Reproduce
+
+Needs Python 3.11+ (results were reproduced with 3.12) and the 7-Zip command line (`7z`, or
+`7zz` from `brew install sevenzip`, on PATH, or set `SEVENZIP` to its full path).
+
+```bash
+make setup     # pinned versions from requirements-lock.txt
+make data      # once: download the dump and convert it to parquet (~76 GB on disk)
+make all       # parquet -> newcomer tables -> every number and figure in this README
+make verify    # check the numbers match the committed ones
+```
+
+`make all` reruns only what changed upstream (`make -B all` forces everything). Stage 2 caches
+one JSON per specification, plus the joint test, in `cache/stage2/<fingerprint>/`. The
+fingerprint covers the cohort panel and the estimation code, so changing either re-estimates and
+changing a figure doesn't. Stage 3 caches its 500 bootstrap draws in `cache/stage3/`, keyed by
+draw number only, so run `make clean-cache` after changing stage 3 code. If DuckDB runs out of
+memory building Stack Overflow's newcomer table (it did on a 4 GB machine), pass
+`NEWCOMERS_ARGS="--memory-limit 2GB"` to `make`.
+
+**Checked on 2026-12-11** (Linux arm64, Python 3.12.16, the versions in
+`requirements-lock.txt`): `make all` rebuilt the newcomer tables for the three comparison sites,
+then stages 1–3. Every committed stage 2 and stage 3 CSV and JSON reproduced (`make verify`;
+stage 2 to within 1e-14), and the stage 1 table gained its 2018–19 rows (see Deviations). On that 4 GB test machine Stack Overflow's own newcomer table ran out of memory, so the
+existing one was used for that run. Stage 2 takes about 5 seconds (1 second from cache), and
+stage 3 about a minute with its bootstrap cached. Figures aren't byte-compared, because PNG
+output depends on platform fonts. `pytest -q` runs 47 tests: unit tests on a tiny fixture dump
+and synthetic panels, then data checks on the real parquet.
+
+The dump release and site list live in `src/retention/config.py`. Exact files, checksums and row
+counts are in [`docs/data_log.md`](docs/data_log.md).
 
 ## Repo layout
 
 ```
-src/retention/   download, convert, watermark filter, data checks
+src/retention/   download, convert, watermark filter, data checks, newcomers, spec/curve
+                 (stage 2), reweight/composition (stage 3), verify
 sql/             all analysis SQL (DuckDB)
-tests/           unit tests on a tiny fixture dump + checks on the real parquet
-notebooks/       thin notebooks that call src/ and sql/
-reports/figures/ figures used in this README
-docs/            data log, pre-registered grid (stage 2), decomposition plan (stage 3), memo and
-                 metric contract (stage 4)
-data/            not in git: raw .7z archives and converted parquet
+tests/           unit tests on a tiny fixture dump and synthetic panels + checks on the real parquet
+reports/         numbers (stage2/, stage3/) and the figures used in this README
+docs/            memo, metric contract, data log, pre-registered grid, decomposition plan
+data/, cache/    not in git: raw .7z archives, converted parquet, cached estimates
 ```
-
-## Reproduce
-
-Needs Python 3.11+ and the 7-Zip command line (`7z`, or `7zz` from `brew install sevenzip`, on PATH, or set `SEVENZIP` to its full path).
-
-```bash
-pip install -e ".[dev]"
-python -m retention.download      # archives + sha256 into data/raw/<dump>/
-python -m retention.convert       # streams .7z -> data/parquet/<site>/
-python -m retention.checks        # prints every data check
-python -m retention.newcomers     # stage 1: data/parquet/<site>/newcomers.parquet (arrivals from 2018)
-python -m retention.figures stage1
-python -m retention.curve         # stage 2 (only after the grid-v1 tag): reports/stage2/
-python -m retention.composition all  # stage 3: reports/stage3/ (rerun until the bootstrap finishes)
-pytest -q                         # unit tests, then data checks
-```
-
-The dump release and site list live in `src/retention/config.py`. Exact files, checksums and
-row counts are in [`docs/data_log.md`](docs/data_log.md).
 
 ## Data
 
@@ -59,7 +156,7 @@ Per site, the conversion produces:
 more often than veterans', so newcomer metrics are computed on survivors. Fabricated
 "watermark" rows inserted into some 2025 releases are removed and counted.
 
-## Findings
+## Findings by stage
 
 ### Stage 0: Data
 
@@ -177,3 +274,18 @@ tried ChatGPT first) sits in the unexplained part; and deleted first questions a
 from the dump, so the post-period pool may look stronger than it was. One process note: a
 single primary point estimate was seen while timing the code, before the plan was committed;
 it is logged in the plan, and nothing in the plan changed after it.
+
+### Stage 4: Metric contract, memo and write-up
+
+The [metric contract](docs/metric_contract.md) turns stage 2's "which choices matter" into
+definitions. Newcomer = first question, because the definition doesn't move the estimate, so it
+is chosen for the decision it supports. **90-day return** is the operating metric for monthly
+monitoring and experiments, and **365-day return** is the headline. The two aren't
+interchangeable: the 90-day effect is about 3 points smaller. Effects are always reported
+against the maths-site benchmark, with the post-period end stated, and mix-adjusted retention
+is shown beside raw retention because composition, though near zero so far, moved by +1.4
+points for the latest cohorts. The [memo](docs/memo.md) proposes a first A/B test: a 24-hour
+"first-timer" feed for answerers, switched on and off by week because answerer attention is
+shared. Its primary metric is 90-day return. At 2025's volume (about 2,400 first-time askers a
+month, 18.5% returning within 90 days), a 2-point lift needs about 5,900 askers per arm, roughly
+five months of arrivals. So the experiment metric has to be the 90-day one.

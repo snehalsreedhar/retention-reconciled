@@ -157,3 +157,13 @@ or after seeing estimates.)*
   is nothing to permute.
 - `account_created` and `answer_365d` dropped from the grid (section 3).
 - Newcomer table rebuilt from 2018 so the pre-period can match the published studies.
+
+### 2026-12-11 (stage 4): two checks, no change to the grid
+
+- **Staging Ground date verified:** Stack Overflow announced it was available to all new askers
+  on 2024-06-04 (Stack Overflow blog, "Introducing Staging Ground"), so option E's cut at
+  2024-05 arrivals stands. A small beta ran in 2022; it reached few askers and is not modelled.
+- **Stage 1 chart redrawn:** `make all` redrew `stage1_raw_retention_by_cohort` from the
+  newcomer table rebuilt from 2018 (section 1). It adds 2018–19 rows and leaves every existing
+  row unchanged. Decided after the estimates, but no estimate uses that chart.
+
