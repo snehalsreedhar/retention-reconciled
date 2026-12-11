@@ -26,7 +26,7 @@ def dump_end_for(site_dir: Path) -> str:
     """Exclusive end of the data: the day after the dump date recorded at conversion."""
     log = json.loads((site_dir / "_conversion_log.json").read_text())
     return str(
-        duckdb.sql(f"SELECT (DATE '{log['dump_date']}' + INTERVAL 1 DAY)::DATE").fetchone()[0]
+        duckdb.sql(f"SELECT (DATE '{log['dump_date']}' + INTERVAL 1 DAY)::DATE").fetchall()[0][0]
     )
 
 

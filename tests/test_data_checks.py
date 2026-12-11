@@ -55,7 +55,7 @@ def test_newcomer_table(site_dir):
           COUNT(*) FILTER (WHERE newcomer_def = 'first_question' AND n_tags IS NULL) AS missing_features
         FROM '{path}'
         """
-    ).fetchone()
+    ).fetchall()[0]
     names = [
         "partial_year",
         "partial_90d",
