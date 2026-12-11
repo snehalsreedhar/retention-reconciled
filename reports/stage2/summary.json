@@ -1,0 +1,69 @@
+{
+  "specifications": 72,
+  "estimated": 72,
+  "effect_range_pp": [
+    -17.947455248389968,
+    -4.796852711645875
+  ],
+  "median_effect_pp": -9.203537763538458,
+  "share_sig_negative": 1.0,
+  "primary": {
+    "effect": -9.951598176974203,
+    "ci_low": -11.556147803631257,
+    "ci_high": -8.347048550317147,
+    "effect_rel": -0.2404167616245736,
+    "so_pre_rate": 46.03917454969542,
+    "so_post_rate": 31.441514806197368
+  },
+  "variance_share_by_choice": {
+    "newcomer_def": 0.0002153737203122499,
+    "outcome": 0.25896371921744643,
+    "counterfactual": 0.06538371824465572,
+    "pre_start": 0.03163323290950083,
+    "post_end": 0.11456950235643296
+  },
+  "variance_share_interactions": 0.5292344535516518,
+  "reference_points_pp": {
+    "P": {
+      "effect": -15.017245327253221,
+      "ci": [
+        -15.201977027590363,
+        -14.832513626916077
+      ]
+    },
+    "R": {
+      "effect": -15.60188673270363,
+      "ci": [
+        -15.742017491808745,
+        -15.461755973598512
+      ]
+    },
+    "U": {
+      "effect": -2.8748543761853913,
+      "ci": [
+        -3.8169732249453268,
+        -1.9327355274254554
+      ]
+    }
+  },
+  "joint_test": {
+    "draws": 500,
+    "valid_draws": 500,
+    "block_months": 6,
+    "seed": 20261211,
+    "observed": {
+      "median_effect_pp": -9.203537763538458,
+      "share_sig_negative": 1.0,
+      "stouffer_z": -93.76912183104035
+    },
+    "p_values_one_sided": {
+      "median_effect": 0.001996007984031936,
+      "share_sig_negative": 0.001996007984031936,
+      "stouffer_z": 0.003992015968063872
+    },
+    "null_median_effect_pp_95": [
+      -1.1056969680717674,
+      0.915532531365419
+    ]
+  }
+}
