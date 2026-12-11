@@ -1,6 +1,8 @@
 """Stage 3: composition versus behaviour.
 
     python -m retention.composition pool          # has the newcomer pool changed?
+    python -m retention.composition decompose     # composition vs unexplained, bootstrap
+                                                  # (resumable: rerun until all draws are done)
 
 Newcomer = first question on the site (stage 3 uses this definition only). Arrival features
 come from sql/arrival_features.sql and are fixed when the first question is posted.
@@ -10,14 +12,16 @@ Plan and fixed rules: docs/decomposition.md. Outputs: reports/stage3/ and report
 from __future__ import annotations
 
 import argparse
+import json
 import sys
+import time
 
 import duckdb
 import matplotlib.pyplot as plt
 import numpy as np
 import pandas as pd
 
-from retention import config
+from retention import config, reweight
 from retention.figures import FIG_DIR, GRID, TEXT, TEXT_2
 
 OUT_DIR = config.ROOT / "reports" / "stage3"
@@ -273,20 +277,277 @@ def run_pool(site: str = "stackoverflow") -> None:
     print(shift.sort_values("smd_post", key=abs, ascending=False).head(15).to_string(index=False))
 
 
+# --- decomposition --------------------------------------------------------------------------
+
+OUTCOMES = ("any_post_365d", "any_post_90d", "question_365d")
+SEED = 20261211
+DRAWS = 500
+TRIM = 0.999
+BOOT_DIR = CACHE / "bootstrap"
+
+
+def _setup(site: str = "stackoverflow"):
+    """Rows in the three analysis periods only, their features, periods and outcomes."""
+    df, tags = load(site)
+    per = period_of(df.month)
+    df = df[per.notna().to_numpy()].reset_index(drop=True)
+    per = period_of(df.month).to_numpy()
+    X, names, groups = features(df, tags)
+    Y = {o: df[o].to_numpy(dtype=float) for o in OUTCOMES}
+    months = df.month.map(lambda m: m.ordinal).to_numpy()
+    return df, X, names, groups, per, Y, months
+
+
+def month_freq(months: np.ndarray, rng: np.random.Generator) -> np.ndarray:
+    """Frequency weight per row: how many times its arrival month was drawn."""
+    uniq, inv = np.unique(months, return_inverse=True)
+    counts = np.bincount(rng.integers(0, len(uniq), len(uniq)), minlength=len(uniq))
+    return counts[inv].astype(float)
+
+
+def _decompose_all(X, Y, per, target, trim=TRIM, f=None, scale=None, init=None, both=True):
+    """Weights for `target` vs ref, and the decomposition for every outcome."""
+    ref, tgt = per == "ref", per == target
+    fr = None if f is None else f[ref]
+    ft = None if f is None else f[tgt]
+    W = reweight.dfl_weights(
+        X[tgt], X[ref], trim_q=trim, f_target=ft, f_ref=fr, scale=scale, init=init
+    )
+    rows = []
+    for o in OUTCOMES:
+        d = reweight.decompose(Y[o][ref], Y[o][tgt], W.w, f_pre=fr, f_post=ft)
+        rows.append({"period": target, "outcome": o, "reference": "post_to_pre", **d})
+    if both:
+        Wr = reweight.dfl_weights(X[ref], X[tgt], trim_q=trim)
+        for o in OUTCOMES:
+            d = reweight.decompose(Y[o][ref], Y[o][tgt], Wr.w, reweighted="pre")
+            rows.append({"period": target, "outcome": o, "reference": "pre_to_post", **d})
+    return W, rows
+
+
+def _boot_draw(i, X, Y, per, months, scales, inits) -> dict:
+    rng = np.random.default_rng([SEED, i])
+    f = np.zeros(len(per))
+    for p in ("ref", "post", "late"):
+        m = per == p
+        f[m] = month_freq(months[m], rng)
+    out = {"draw": i}
+    for target in ("post", "late"):
+        _, rows = _decompose_all(
+            X, Y, per, target, f=f, scale=scales[target], init=inits[target], both=False
+        )
+        for r in rows:
+            for k in ("raw", "composition", "unexplained", "share_composition"):
+                out[f"{target}|{r['outcome']}|{k}"] = r[k]
+    return out
+
+
+def run_decompose(draws: int = DRAWS, max_seconds: float | None = None) -> bool:
+    """Point estimates, diagnostics, and as many bootstrap draws as fit in max_seconds.
+
+    Returns True once every draw is done and the summary has been written.
+    """
+    t0 = time.time()
+    df, X, names, groups, per, Y, months = _setup()
+    ref = per == "ref"
+    OUT_DIR.mkdir(parents=True, exist_ok=True)
+    BOOT_DIR.mkdir(parents=True, exist_ok=True)
+
+    # point estimates: both references, and trimming variants for the primary reference
+    rows, W_main, scales, inits = [], {}, {}, {}
+    for target in ("post", "late"):
+        tgt = per == target
+        scales[target] = reweight.standardize(np.vstack([X[tgt], X[ref]]))
+        W, r = _decompose_all(X, Y, per, target, scale=scales[target])
+        W_main[target], inits[target] = W, (W.coef, W.intercept)
+        rows += [{**x, "trim": "p99.9"} for x in r]
+        for label, q in {"none": None, "p99": 0.99}.items():
+            _, r2 = _decompose_all(X, Y, per, target, trim=q, scale=scales[target], both=False)
+            rows += [{**x, "trim": label} for x in r2]
+    point = pd.DataFrame(rows)
+
+    # bootstrap draws not yet cached
+    done = {int(p.stem.split("_")[1]) for p in BOOT_DIR.glob("draw_*.json")}
+    todo = [i for i in range(draws) if i not in done]
+    for i in todo:
+        if max_seconds is not None and time.time() - t0 > max_seconds:
+            break
+        res = _boot_draw(i, X, Y, per, months, scales, inits)
+        (BOOT_DIR / f"draw_{i:04d}.json").write_text(json.dumps(res))
+    n_done = len(list(BOOT_DIR.glob("draw_*.json")))
+    print(f"bootstrap: {n_done}/{draws} draws cached")
+    if n_done < draws:
+        return False
+
+    boot = pd.DataFrame(
+        [json.loads((BOOT_DIR / f"draw_{i:04d}.json").read_text()) for i in range(draws)]
+    )
+    boot.to_csv(OUT_DIR / "bootstrap_draws.csv", index=False)
+    for k in ("raw", "composition", "unexplained", "share_composition"):
+        lo, hi = [], []
+        for _, r in point.iterrows():
+            col = f"{r.period}|{r.outcome}|{k}"
+            primary = r.reference == "post_to_pre" and r.trim == "p99.9"
+            lo.append(boot[col].quantile(0.025) if primary else np.nan)
+            hi.append(boot[col].quantile(0.975) if primary else np.nan)
+        point[f"{k}_lo"], point[f"{k}_hi"] = lo, hi
+    point.to_csv(OUT_DIR / "decomposition.csv", index=False)
+
+    # Oaxaca-Blinder by feature group (pre- and post-period coefficients)
+    glist = [groups[n] for n in names]
+    orows = []
+    for target in ("post", "late"):
+        tgt = per == target
+        for o in OUTCOMES:
+            for coefs in ("pre", "post"):
+                orows.append(
+                    {
+                        "period": target,
+                        "outcome": o,
+                        "coefficients": coefs,
+                        **reweight.oaxaca(X[ref], Y[o][ref], X[tgt], Y[o][tgt], glist, coefs),
+                    }
+                )
+    pd.DataFrame(orows).to_csv(OUT_DIR / "oaxaca.csv", index=False)
+
+    diag = diagnostics(df, X, names, per, Y, W_main)
+    (OUT_DIR / "diagnostics.json").write_text(json.dumps(diag, indent=2))
+    decomposition_figure(point, FIG_DIR / "stage3_decomposition")
+    print(point[point.trim == "p99.9"].round(4).to_string(index=False))
+    print(json.dumps(diag, indent=2))
+    return True
+
+
+def diagnostics(df, X, names, per, Y, W_main) -> dict:
+    """Balance, trimming, common support, and how well the features predict retention."""
+    from sklearn.linear_model import LogisticRegression
+    from sklearn.metrics import roc_auc_score
+
+    ref = per == "ref"
+    mu, sd = reweight.standardize(X[ref])
+    out: dict = {"features": len(names)}
+    for o in ("any_post_365d", "any_post_90d"):
+        m = LogisticRegression(C=1.0, max_iter=500).fit((X[ref] - mu) / sd, Y[o][ref])
+        out[f"auc_retention_ref_{o}"] = float(
+            roc_auc_score(Y[o][ref], m.predict_proba((X[ref] - mu) / sd)[:, 1])
+        )
+    for target, W in W_main.items():
+        tgt = per == target
+        before = reweight.balance(X[tgt], np.ones(tgt.sum()), X[ref])
+        after = reweight.balance(X[tgt], W.w, X[ref])
+        thr = float(np.quantile(W.p_ref, 0.999))
+        off = W.p_target > thr
+        new_tag = (df.n_new_tags.to_numpy() > 0)[tgt]
+        y = Y["any_post_365d"][tgt]
+        out[target] = {
+            "newcomers": int(tgt.sum()),
+            "max_abs_smd_before": float(np.nanmax(np.abs(before))),
+            "max_abs_smd_after": float(np.nanmax(np.abs(after))),
+            "feature_max_smd_after": names[int(np.nanargmax(np.abs(after)))],
+            "weight_cap": W.cap,
+            "n_trimmed": W.n_trimmed,
+            "share_weight_trimmed": W.share_weight_trimmed,
+            "effective_sample_size": float(W.w.sum() ** 2 / np.sum(W.w**2)),
+            "outside_support_n": int(off.sum()),
+            "outside_support_share": float(off.mean()),
+            "outside_support_retention_365d": float(y[off].mean()) if off.any() else None,
+            "inside_support_retention_365d": float(y[~off].mean()),
+            "new_tag_share": float(new_tag.mean()),
+            "new_tag_retention_365d": float(y[new_tag].mean()),
+            "other_retention_365d": float(y[~new_tag].mean()),
+        }
+    return out
+
+
+OUTCOME_LABELS = {
+    "any_post_365d": "Any post within a year",
+    "any_post_90d": "Any post within 90 days",
+    "question_365d": "Another question within a year",
+}
+
+
+def decomposition_figure(point: pd.DataFrame, stem) -> None:
+    """Raw change split into its unexplained and composition parts, with bootstrap intervals."""
+    d = point[(point.reference == "post_to_pre") & (point.trim == "p99.9")].copy()
+    d["label"] = d.outcome.map(OUTCOME_LABELS) + np.where(
+        d.period == "post", "\nDec 2022 - May 2024", "\nJun 2024 - Mar 2025"
+    )
+    d = d.iloc[::-1].reset_index(drop=True)
+    fig, ax = plt.subplots(figsize=(10, 5.6), dpi=150)
+    y = np.arange(len(d))
+    h = 0.32
+    ax.barh(
+        y + h / 2,
+        100 * d.unexplained,
+        height=h,
+        color=BLUE,
+        label="Unexplained by arrival features",
+    )
+    ax.barh(
+        y - h / 2, 100 * d.composition, height=h, color=ORANGE, label="Composition: who arrived"
+    )
+    for col, off, color in (("unexplained", h / 2, TEXT), ("composition", -h / 2, TEXT)):
+        ax.errorbar(
+            100 * d[col],
+            y + off,
+            xerr=[100 * (d[col] - d[f"{col}_lo"]), 100 * (d[f"{col}_hi"] - d[col])],
+            fmt="none",
+            ecolor=color,
+            lw=1,
+            capsize=2,
+        )
+    ax.scatter(100 * d.raw, y + h / 2, marker="|", s=260, color=TEXT, zorder=4, label="Raw change")
+    for i, r in d.iterrows():
+        ax.annotate(
+            f"{100 * r.composition:+.1f} ({100 * r.composition_lo:+.1f} to "
+            f"{100 * r.composition_hi:+.1f})",
+            (max(0.0, 100 * r.composition_hi) + 0.4, i - h / 2),
+            ha="left",
+            va="center",
+            fontsize=8,
+            color=TEXT_2,
+        )
+    ax.axvline(0, color=TEXT_2, lw=0.8)
+    ax.set_xlim(100 * d.raw.min() - 1.5, 6.5)
+    ax.set_yticks(y, d.label, fontsize=8.5, color=TEXT)
+    ax.set_xlabel(
+        "Change in newcomer retention vs Jul 2020 - Nov 2021 arrivals (points, 95% "
+        "month-bootstrap intervals)",
+        color=TEXT_2,
+    )
+    ax.set_title(
+        "Who arrived explains almost none of Stack Overflow's newcomer retention drop",
+        loc="left",
+        color=TEXT,
+        fontsize=11.5,
+    )
+    ax.legend(frameon=False, fontsize=8.5, loc="upper left", bbox_to_anchor=(0.0, -0.1), ncol=3)
+    for sp in ("top", "right", "left"):
+        ax.spines[sp].set_visible(False)
+    ax.tick_params(length=0)
+    fig.tight_layout()
+    fig.savefig(stem.with_suffix(".png"))
+    plt.close(fig)
+
+
 # --- CLI ------------------------------------------------------------------------------------
 
 
 def main(argv: list[str] | None = None) -> int:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawTextHelpFormatter)
-    ap.add_argument("step", choices=["pool"])
+    ap.add_argument("step", choices=["pool", "decompose", "all"])
+    ap.add_argument("--draws", type=int, default=DRAWS, help="bootstrap draws")
+    ap.add_argument("--max-seconds", type=float, help="stop drawing after this long (resumable)")
     ap.add_argument("--rebuild", action="store_true", help="re-run sql/arrival_features.sql")
     args = ap.parse_args(argv)
     if args.rebuild:
         for s in SITES:
             build_arrivals(s, rebuild=True)
-    if args.step == "pool":
+    if args.step in ("pool", "all"):
         for s in SITES:
             run_pool(s)
+    if args.step in ("decompose", "all") and not run_decompose(args.draws, args.max_seconds):
+        return 3  # bootstrap draws left: run again
     return 0
 
 

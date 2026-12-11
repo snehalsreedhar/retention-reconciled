@@ -1,0 +1,39 @@
+{
+  "features": 74,
+  "auc_retention_ref_any_post_365d": 0.6099546709441189,
+  "auc_retention_ref_any_post_90d": 0.5995379019084168,
+  "post": {
+    "newcomers": 301928,
+    "max_abs_smd_before": 0.21718325821299847,
+    "max_abs_smd_after": 0.016599498743518303,
+    "feature_max_smd_after": "log_body_sq",
+    "weight_cap": 4.189372849304606,
+    "n_trimmed": 302,
+    "share_weight_trimmed": 0.0009620254121394112,
+    "effective_sample_size": 241656.31158898905,
+    "outside_support_n": 6387,
+    "outside_support_share": 0.021154049972178797,
+    "outside_support_retention_365d": 0.32253013934554564,
+    "inside_support_retention_365d": 0.3201586243533046,
+    "new_tag_share": 0.017692959910972153,
+    "new_tag_retention_365d": 0.32160239610632724,
+    "other_retention_365d": 0.3201836903967146
+  },
+  "late": {
+    "newcomers": 59732,
+    "max_abs_smd_before": 0.470825681331923,
+    "max_abs_smd_after": 0.044877964864856304,
+    "feature_max_smd_after": "log_body_sq",
+    "weight_cap": 9.449830629966245,
+    "n_trimmed": 60,
+    "share_weight_trimmed": 0.005211634284667643,
+    "effective_sample_size": 31029.73338642717,
+    "outside_support_n": 3275,
+    "outside_support_share": 0.05482823277305297,
+    "outside_support_retention_365d": 0.25557251908396944,
+    "inside_support_retention_365d": 0.24974759551517084,
+    "new_tag_share": 0.04967186767561776,
+    "new_tag_retention_365d": 0.254128749578699,
+    "other_retention_365d": 0.24985466396547168
+  }
+}
