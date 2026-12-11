@@ -1,93 +1,159 @@
-# Specification grid and study map (pre-registration)
+# Pre-registered specification grid (stage 2)
 
-**Status: DRAFT, not yet committed.** Once committed, this file is frozen: changes after any
-post-period effect estimate has been run go in the deviations log at the bottom, dated, with
-the reason.
+**Question:** published figures agree that Stack Overflow's newcomer retention fell sharply
+after ChatGPT, but each is a raw before/after difference. How much of that drop survives
+reasonable counterfactuals, and which analysis choice moves the answer most?
 
-## What was known before this grid was fixed
+**Status:** locked. The grid in effect is the one committed in code in `src/retention/spec.py`
+at `10e1e59` (`feat: run_spec()`, 2026-12-11 09:19 IST), before any estimate was computed
+(first output 09:20 IST). This document describes that grid. Tag `grid-v1` points to a
+superseded draft by mistake; see the first entry under [Deviations](#7-deviations). After the
+lock, this file is only appended to, under Deviations.
+**Rule:** every result is labelled *on-grid*, *reference point* or *exploratory*.
 
-Honest accounting of what had already been seen, so a reader can judge how much the grid
-could have been tuned to it:
+## 0. What had been seen before writing this
 
-- **Our own raw rates (stage 1 chart).** Stack Overflow, first question, any post within
-  365 days: 43.8% for arrivals before 30 Nov 2022, 30.9% for Dec 2022 – Mar 2025 arrivals.
-  The comparison sites' raw monthly rates were also visible. No difference-in-differences,
-  event study or other effect estimate had been run.
-- **The published headline numbers** below (Pospisil 44.0% → 28.5%; Du et al. "nearly half").
+- **Raw retention by arrival month** (stage 1 figure) for all four sites under one definition
+  (first question, any post within 365 days): Stack Overflow 43.8% before ChatGPT vs 30.9%
+  for Dec 2022 to Mar 2025 arrivals; a pre-ChatGPT slide from about 47% (early 2020) to about
+  40% (late 2022); Russian Stack Overflow declining through 2020–22; Stack Overflow below
+  Russian Stack Overflow and Mathematics from mid-2023.
+- **Published results:** the two studies in section 5, and Pospisil's validation report.
+- **Not seen:** any controlled or trend-adjusted estimate, any event study, any number under
+  the other grid options.
 
-## The estimand
+## 1. Estimand
 
-The change in the probability that a Stack Overflow newcomer is retained, for newcomers
-arriving after ChatGPT's release (30 Nov 2022) versus before, in **percentage points**.
-Relative change (%) is reported alongside. Unit of analysis: site x monthly arrival cohort,
-weighted by cohort size (equivalent to a newcomer-level linear probability model).
+The change in Stack Overflow's newcomer retention rate caused by ChatGPT's release
+(2022-11-30), in percentage points, averaged over post-period arrival cohorts. Also reported
+relative to the pre-period rate.
 
-## The grid: 5 choices, 180 specifications
+**Data:** `newcomers.parquet` for every site, collapsed by `sql/cohort_panel.sql` to site ×
+newcomer definition × arrival month × outcome. **Code:** `src/retention/spec.py` (one
+specification) and `src/retention/curve.py` (everything else), which refuses to run before
+the `grid-v1` tag exists. Stage 2 needs outcomes from 2018, so
+the newcomer table is rebuilt with `arrivals_from = 2018-01-01` (arrival features stay NULL
+before 2020; stage 3 uses 2020+ cohorts only).
 
-| # | Choice | Options | Why each option is reasonable |
-| --- | --- | --- | --- |
-| 1 | **Who is a newcomer** | `first_question` (first question ever, earlier answers allowed) · `first_post_is_question` (first post ever is a question; Pospisil's definition) · `first_post` (first post of either type) | All three appear in the literature and in product dashboards. They differ on whether people who answered before asking count as new. |
-| 2 | **What counts as retained** | `any_post_365d` · `any_post_90d` · `answer_365d` | One-year "posts again" is the headline metric in both studies; 90 days is Pospisil's second horizon; answering within a year captures moving from the periphery to contributing, the mechanism in Du et al.'s framing. |
-| 3 | **Comparison** | `none` (before vs after, Stack Overflow alone; Pospisil's design) · `math` (Mathematics + MathOverflow) · `ru_so` (Russian Stack Overflow) · `all` (all three) | Russian SO had limited ChatGPT access at launch; maths sites were less exposed because 2022–23 ChatGPT was weak at mathematics. Both are used as controls in prior work (del Rio-Chanona et al.). `none` is included because a published estimate uses it. |
-| 4 | **Pre-period** (arrival months) | `2020-01..2022-11` (all available) · `2021-01..2022-11` (recent) · `2020-01..2021-12` (skips 2022, closest to Pospisil's 2019–21) | Longer pre-periods are more precise; shorter ones are less exposed to old trends; skipping 2022 avoids Copilot's mid-2022 launch and mimics a published window. **With `ru_so` or `all`, Russian SO's pre-period always starts 2022-04** (after the February 2022 invasion and sanctions shock). |
-| 5 | **Post-period end** (arrival months) | `2025-03` (last cohort with a full year of follow-up) · `2024-05` (before Staging Ground changed how new askers post, 2024-06-04) | Staging Ground is a platform change that could move newcomer retention by itself; Pospisil fixed this split in advance. |
+## 2. Fixed rules (the same in every specification)
 
-Pre-period options do not apply to `ru_so` on its own: both of its sites are compared only
-from 2022-04, so its three pre-period options would be the same specification. Counting it
-once: 3 newcomer x 3 retained x 2 post-period x (3 comparisons x 3 pre-periods + 1 for
-`ru_so`) = **180 specifications.** The post-period always starts with December 2022 arrivals.
+| Rule | Why |
+| --- | --- |
+| **Clean pre-period cohorts only:** a cohort counts as pre-period only if its whole follow-up window ends by 2022-11-30 (365-day outcomes: arrivals to 2021-11; 90-day: to 2022-08). Cohorts in between are dropped. | A newcomer who arrived in mid-2022 spent most of their follow-up year after ChatGPT, so they are partly treated. |
+| **Post-period starts with December 2022 arrivals.** | First full month after release. |
+| **COVID cohorts dropped:** arrivals 2020-03 to 2020-06. | Lockdown spike in arrivals of unusual newcomers. |
+| **Comparison pool:** Mathematics + MathOverflow, cohorts pooled with weights by cohort size. | Low-exposure sites with no known site-specific shock in the window. |
+| **Unit:** monthly retention rate per site = retained ÷ newcomers with a complete window. A month is used only if every newcomer in it has a complete window. Comparison sites are pooled by newcomers. Each month counts equally in the regression. | The estimand is the average over cohort months; Stack Overflow's cohorts shrink about eightfold, so weighting by size would let early months dominate. |
+| **Estimators:** `did`: y = a + d·post. `own_trend` and `did_trend`: y = a + b·t + d·post + g·post·(t − mean post t). y is Stack Overflow's rate (`own_trend`) or its gap to the pool (`did`, `did_trend`); t is months from December 2022. The effect is d. | In the trend models the post-period gets its own line, so the trend is fitted on pre-period months only and d is the average post-period gap to the extrapolated trend. |
+| **Inference per specification:** Newey–West standard errors (6 lags, n/(n−k) correction); 95% normal intervals. | One treated site: clustering by site is meaningless with 2–3 clusters. Neighbouring cohorts share follow-up months, so errors are autocorrelated. |
+| **Event study** for every counterfactual at the primary specification: 3-month bins counted from December 2022, reference = last clean pre-period bin; transition cohorts shown but not used; trend panels detrended on clean pre-period months. | Visual pre-trend check (Roth et al. 2023): flat leads are necessary, not sufficient. |
 
-### Held fixed (not grid choices)
+## 3. The grid: 5 choices, 2 × 3 × 3 × 2 × 2 = 72 specifications
 
-- **Estimator.** `none`: difference in cohort-size-weighted mean retention, post minus pre.
-  Comparison designs: two-way fixed-effects difference-in-differences on site x month cells
-  (site and month fixed effects, weighted by cohort size), plus an event study with monthly
-  leads and lags to check pre-trends. Synthetic control is not used: with at most three
-  comparison sites there is no meaningful donor pool.
-- **Uncertainty.** 95% intervals from a moving-block bootstrap over arrival months (block of
-  3 months, 1,000 draws), resampling all sites' months together.
-- **Joint test of the curve.** Re-run every specification with placebo break dates inside its
-  own pre-period (every month leaving at least 12 months either side) and compare the median
-  observed estimate with the distribution of placebo medians (Simonsohn, Simmons & Nelson
-  2020, adapted to an observational break). `ru_so` specifications have only 8 pre-period
-  months, so they cannot take part; the joint test is reported with them excluded.
-- **Arrivals from 2020.** The newcomer table starts in 2020, so Pospisil's 2019 arrivals are
-  out of reach; option 4c is the closest window.
+| Choice | Options | Why each option is reasonable |
+| --- | --- | --- |
+| **A. Newcomer** | `first_question`; `first_post` | Asking is the product moment ChatGPT substitutes for; first post (question or answer) is the broader "joined the community". Both are used in prior work. |
+| **B. Retained** | `any_post_90d`; `any_post_365d`; `question_365d` | 90 days is the early signal a product team watches; 365 days matches both published studies; asking again is the outcome ChatGPT most directly substitutes for. |
+| **C. Counterfactual** | `own_trend`: Stack Overflow's linear pre-trend, extrapolated; `did`: gap to the comparison pool, level change; `did_trend`: gap to the pool, with a linear pre-trend in the gap | Stage 1 shows Stack Overflow sliding before ChatGPT and the comparison sites falling too. Each option removes one of those; none is clearly right. |
+| **D. Pre-period start** | 2018-01; 2020-07 | Long history vs post-COVID only. The pre-ChatGPT decline steepened after 2020 (Pospisil's descriptive slopes), so the trend options depend on this. |
+| **E. Post-period end** | 2024-05 (before Staging Ground); last cohort with a complete window (2025-03 for 365 days, 2025-12 for 90 days) | Staging Ground (launched 2024-06; verify the date) changed how new askers post on Stack Overflow only, so after it the comparison sites stop being comparable for newcomers. |
 
-### Considered and left out
+**Primary specification** (for the memo, fixed now): `first_question` × `any_post_365d` × `did` × 2018-01 × 2024-05.
 
-- **`account_created` as a newcomer definition.** It mostly measures whether an account ever
-  becomes active, not whether a poster returns, and on the comparison sites most new accounts
-  never post (2.5% of MathOverflow accounts do within a year), probably because joining the
-  wider network creates them. Comparing it across sites would compare different things.
-  Reported once as a sensitivity check, outside the curve.
-- **Question-only retention.** Asking is the very behaviour ChatGPT substitutes for, so it
-  falls almost by construction; `any_post` already includes it.
-- **Spanish, Portuguese and Japanese Stack Overflow** as controls: they had full ChatGPT access.
+**Not in the grid, and why:**
 
-## Study map
+- `account_created` newcomers: on the comparison sites most new accounts never post, so its
+  outcome measures activation, not retention (stage 1 finding).
+- `answer_365d`: becoming an answerer is a different construct from coming back. Kept for the
+  "answerers" extension.
+- Russian Stack Overflow as a control: Russia's own shock (from 2022-02-24) falls inside every
+  365-day pre-period window and before every post-period cohort, so its pre/post contrast mixes
+  war and ChatGPT. It enters only as reference point U below.
+- Synthetic control: with two comparison sites there is no donor pool to weight.
 
-| Study | Newcomer | Retained | Comparison | Pre-period | Post-period | Headline | Nearest grid point |
-| --- | --- | --- | --- | --- | --- | --- | --- |
-| Pospisil, *stackoverflow-decline* (2026), H4 part (b) | First post on SO is a question | Any post within 91 and 365 days (Kaplan–Meier, censored at 2026-09-30) | None (cohort before vs after) | 2019-01..2021-12 arrivals | 2023-01..2026-09 arrivals (dump 2026-09-30) | 44.0% → 28.5% at 365 days (−15.5 pts) | `first_post_is_question` · `any_post_365d` · `none` · `2020-01..2021-12` · `2025-03` |
-| Du et al., "Generative AI and interrupted peripheral participation" (Research Square, 2026) | Not stated in the public abstract | "One-year retention", activity not stated | Seven Stack Exchange communities, 2016–2025, difference-in-differences with event studies; wild-cluster bootstrap | Not stated | Not stated | Newcomer one-year retention falls "by nearly half" | `any_post_365d` with a comparison design; newcomer definition unknown, so shown as a band across options 1a–1c |
+## 4. Analysis
 
-**Gaps between the map and the studies, stated up front:** Pospisil uses 2019 arrivals, a
-later dump and Kaplan–Meier censoring where we require complete windows; Du et al.'s choices
-are known only from the abstract. Their points on the curve are approximations and will be
-labelled as such.
+1. **The curve:** the 72 estimates sorted, with 95% intervals, and the choices marked
+   underneath. Reference points (section 5) drawn on the same axis in a different marker.
+2. **Which choices matter:** regress the 72 estimates on choice indicators; report the
+   coefficients and each choice's share of the variance across specifications.
+3. **Joint test** (Simonsohn, Simmons & Nelson 2020, forced-null bootstrap): for each
+   specification, remove its estimated post-period level and slope change so the null holds;
+   draw 500 moving-block samples of calendar months (block length 6, seed 20261211), the same
+   months for every specification so their correlation is kept; recompute all 72 estimates per
+   draw. Three statistics, each with a one-sided p-value in the direction of a drop,
+   computed as (draws at least as extreme + 1) / (draws + 1): median effect, share of
+   specifications significantly negative, Stouffer's Z.
 
-### Note on what the published "disagreement" is
+**What would count as "the effect is robust":** all three joint p-values below 0.05 **and**
+the median on-grid effect at least 3 percentage points in magnitude (smaller is not
+meaningful for a product team against a ~40% baseline).
 
-Pospisil's H4 is **not supported** after the pre-registered Holm correction, but H4 bundled
-two parts: (a) first-time askers falling *more than* all questions, and (b) lower return
-rates. Part (b) fell sharply (44.0% → 28.5%); the family failed because part (a) went the
-other way (first-time askers' share of questions rose) and a multi-part family takes its
-largest part p-value. So the two studies do not disagree that retention fell. They differ in
-**design** (no comparison vs difference-in-differences), **magnitude** (about −35% vs about
-−50%), and what was tested. The curve therefore asks: how large is the retention effect
-across reasonable choices, and which choices move it?
+## 5. Study map
 
-## Deviations log
+| | Pospisil (2026), `johnpospisil/stackoverflow-decline`, H4 part (b) | "Generative AI and interrupted peripheral participation" (Research Square, 2026) |
+| --- | --- | --- |
+| **Site** | Stack Overflow | **Not Stack Overflow:** AI and Data Science Stack Exchange (high exposure), against Statistics, Physics, Chemistry, Cooking and Travel |
+| **Dump** | 2026-09-30 | 2025-12-31 |
+| **Newcomer** | user whose first post on the site is a question | not defined in the paper |
+| **Retained** | second post of any kind within 365 days (also 91) | "newcomer 1-yr retention"; activity counts comments too (not in our data) |
+| **Pre / post cohorts** | 2019-01 to 2021-12 / 2023-01 to 2026-09 | 2018–2022 (all of 2022, partly treated) / 2023–2025 |
+| **Counterfactual** | none: before/after on Stack Overflow (Kaplan–Meier) | none in the retention test: group means before and after |
+| **Result** | 44.0% → 28.5% | 11.5% → 6.0% (−47%) in the algorithmic group; −1.8 points in the practice-based group |
+| **Their verdict** | H4 "not supported" after Holm, **because part (a) failed** (first-time askers' share of questions rose); the retention part fell clearly | retention "falls by nearly half" |
 
-_Empty. Add dated entries here for any change made after the first effect estimate._
+**Reading:** the studies do not disagree about raw newcomer retention; both find a large
+drop. Neither estimates it against a counterfactual for Stack Overflow, and the Research
+Square figure is for different sites.
+
+**Reference points (off-grid, computed on our data, drawn on the curve):**
+
+- **P (Pospisil design):** Stack Overflow only, `first_post` restricted to question-first
+  users, `any_post_365d`, 2019-01–2021-12 vs 2023-01–2025-03, raw difference. Should land near
+  −15 points; if it doesn't, the pipeline is checked before anything else.
+- **R (Research Square design, applied to Stack Overflow):** `first_post`, `any_post_365d`,
+  calendar 2018-01–2022-12 vs 2023-01–2025-03 (partly treated pre-cohorts kept), raw
+  difference.
+  Labelled "their design, not their sites".
+- **U (Russian Stack Overflow control):** `first_question`, `any_post_90d`, gap to Russian
+  Stack Overflow, pre-period 2022-03 to 2022-08 (after Russia's shock, before ChatGPT),
+  post 2022-12 to 2024-05.
+
+## 6. What would make the conclusions wrong
+
+- The comparison sites were exposed too (Pospisil finds them 31% below their own question
+  trends), so `did` options understate the effect.
+- Linear trends extrapolated three years can create or erase an effect on their own.
+- Deleted posts and accounts are missing, and deletion of newcomers' posts rose after 2022.
+- Staging Ground and other Stack Overflow changes are confounded with ChatGPT inside the
+  post-period (option E only removes the largest one).
+
+## 7. Deviations
+
+*(Append dated entries after the lock: what changed, why, and whether it was decided before
+or after seeing estimates.)*
+
+### 2026-12-11: wrong file locked at `grid-v1` (process error, found after the estimates)
+
+- **What happened:** the `docs: grid and study map` commit (`709ad76`, tag `grid-v1`) contains
+  an earlier draft (180 specifications) instead of this document. This document was written at
+  09:17 IST and was the one meant to be locked; the same grid was committed in code at
+  `10e1e59` (09:19 IST), before the first estimate (09:20 IST).
+- **Which grid the results follow:** this one, exactly as committed in code. The earlier draft
+  was never implemented, and no estimate under it has been computed.
+- **Why the earlier draft had been set aside, before any estimate:** its pre-periods ran to
+  2022-11, which counts partly exposed cohorts as pre-period; its Russian Stack Overflow
+  pre-period (from 2022-04) overlaps ChatGPT for every 365-day window; and it read the Research
+  Square study as a Stack Overflow study.
+- **When found:** after the stage 2 estimates were run. Nothing in the grid changed as a
+  result; only this document was committed late. `grid-v1` is left in place (history is not
+  rewritten), so anyone can compare the two; this document is tagged `grid-v1.1`.
+
+### Changes from the Notion plan, decided before the lock
+
+- "Pre-period starts after spring 2022" for Russian Stack Overflow is only possible with
+  90-day outcomes, so Russian Stack Overflow moved from a grid option to reference point U.
+- Permutation test replaced by the forced-null block bootstrap: with one treated site there
+  is nothing to permute.
+- `account_created` and `answer_365d` dropped from the grid (section 3).
+- Newcomer table rebuilt from 2018 so the pre-period can match the published studies.
