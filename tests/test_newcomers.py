@@ -1,4 +1,3 @@
-# ruff: noqa: DTZ001  (dump timestamps are naive UTC by design)
 """Unit tests for sql/newcomers.sql on a hand-built site where every answer is known."""
 
 from datetime import datetime as dt

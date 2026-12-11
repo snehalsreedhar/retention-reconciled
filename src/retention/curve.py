@@ -3,6 +3,13 @@ and event studies.
 
     python -m retention.curve                 # everything, after the grid is locked
     python -m retention.curve --draws 100     # quicker joint test while iterating
+    python -m retention.curve --no-cache      # ignore cache/stage2 and re-estimate everything
+
+Specification results and the joint test are cached in cache/stage2/<fingerprint>/, where the
+fingerprint covers the cohort panel and the estimation code (spec.py, and the joint-test
+functions here). Change either and everything is re-estimated; change only a figure and nothing
+is. One JSON file per specification, so adding a grid option (a logged deviation) only
+estimates the new specifications.
 
 Refuses to run until the pre-registered grid is locked (git tag grid-v1), because these are
 post-period estimates. Outputs go to reports/stage2/ (numbers) and reports/figures/ (PNGs).
@@ -11,9 +18,12 @@ post-period estimates. Outputs go to reports/stage2/ (numbers) and reports/figur
 from __future__ import annotations
 
 import argparse
+import hashlib
+import inspect
 import json
 import subprocess
 import sys
+from pathlib import Path
 
 import duckdb
 import matplotlib.pyplot as plt
@@ -24,6 +34,7 @@ from retention import config, spec
 from retention.figures import FIG_DIR, GRID, TEXT, TEXT_2
 
 OUT_DIR = config.ROOT / "reports" / "stage2"
+CACHE_DIR = config.ROOT / "cache" / "stage2"
 LOCK_TAG = "grid-v1"
 BLUE = "#257de0"  # Stack Overflow's color in every figure
 
@@ -63,11 +74,40 @@ def build_panel() -> pd.DataFrame:
     return panel
 
 
+# --- cache ----------------------------------------------------------------------------------
+
+
+def fingerprint(panel: pd.DataFrame) -> str:
+    """Hash of the raw cohort panel and spec.py: what every specification estimate depends on."""
+    h = hashlib.sha256()
+    h.update(",".join(panel.columns).encode())
+    h.update(pd.util.hash_pandas_object(panel, index=False).to_numpy().tobytes())
+    h.update(Path(spec.__file__).read_bytes())
+    return h.hexdigest()[:16]
+
+
+def _json_default(o):
+    return o.item() if hasattr(o, "item") else str(o)
+
+
+def cached_spec(s: dict, panel: pd.DataFrame, cache: Path | None) -> dict:
+    """run_spec(), read from cache/stage2/<fingerprint>/specs/ when already estimated."""
+    if cache is None:
+        return spec.run_spec(s, panel)
+    path = cache / "specs" / ("__".join(s[k] for k in spec.SPEC_GRID) + ".json")
+    if path.exists():
+        return json.loads(path.read_text())
+    res = spec.run_spec(s, panel)
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(json.dumps(res, default=_json_default))
+    return res
+
+
 # --- the curve ------------------------------------------------------------------------------
 
 
-def run_curve(panel: pd.DataFrame) -> pd.DataFrame:
-    rows = [{**s, **spec.run_spec(s, panel)} for s in spec.grid()]
+def run_curve(panel: pd.DataFrame, cache: Path | None = None) -> pd.DataFrame:
+    rows = [{**s, **cached_spec(s, panel, cache)} for s in spec.grid()]
     curve = pd.DataFrame(rows)
     curve["primary"] = np.all([curve[k] == v for k, v in spec.PRIMARY.items()], axis=0)
     curve["sig_negative"] = (curve.p < 0.05) & (curve.effect < 0)
@@ -387,15 +427,33 @@ def event_figure(es: pd.DataFrame, stem) -> None:
     plt.close(fig)
 
 
+def cached_joint_test(
+    panel: pd.DataFrame, curve: pd.DataFrame, draws: int, cache: Path | None
+) -> dict:
+    """joint_test(), cached by the panel/spec fingerprint, the joint-test code and draws."""
+    if cache is None:
+        return joint_test(panel, curve, draws=draws)
+    code = "".join(inspect.getsource(f) for f in (_null_frames, _curve_stats, _p, joint_test))
+    key = hashlib.sha256(f"{code}|{draws}".encode()).hexdigest()[:12]
+    path = cache / f"joint_{key}.json"
+    if path.exists():
+        return json.loads(path.read_text())
+    res = joint_test(panel, curve, draws=draws)
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(json.dumps(res, indent=2))
+    return res
+
+
 # --- main -----------------------------------------------------------------------------------
 
 
-def run_all(panel: pd.DataFrame, draws: int = 500) -> dict:
+def run_all(panel: pd.DataFrame, draws: int = 500, use_cache: bool = True) -> dict:
+    cache = CACHE_DIR / fingerprint(panel) if use_cache else None
     panel = spec.prepare_panel(panel)
     OUT_DIR.mkdir(parents=True, exist_ok=True)
     FIG_DIR.mkdir(parents=True, exist_ok=True)
 
-    curve = run_curve(panel)
+    curve = run_curve(panel, cache)
     curve.to_csv(OUT_DIR / "curve.csv", index=False)
 
     importance = choice_importance(curve)
@@ -413,7 +471,7 @@ def run_all(panel: pd.DataFrame, draws: int = 500) -> dict:
     )
     es.to_csv(OUT_DIR / "event_study.csv", index=False)
 
-    joint = joint_test(panel, curve, draws=draws)
+    joint = cached_joint_test(panel, curve, draws, cache)
 
     curve_figure(curve, refs, FIG_DIR / "stage2_specification_curve")
     event_figure(es, FIG_DIR / "stage2_event_study")
@@ -452,10 +510,11 @@ def main(argv: list[str] | None = None) -> int:
         action="store_true",
         help="read reports/stage2/cohort_panel.csv instead of rebuilding it from parquet",
     )
+    ap.add_argument("--no-cache", action="store_true", help="ignore and don't write cache/stage2")
     args = ap.parse_args(argv)
     require_lock()
     panel = pd.read_csv(OUT_DIR / "cohort_panel.csv") if args.use_cached_panel else build_panel()
-    run_all(panel, draws=args.draws)
+    run_all(panel, draws=args.draws, use_cache=not args.no_cache)
     return 0
 
 

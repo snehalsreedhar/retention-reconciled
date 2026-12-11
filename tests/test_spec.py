@@ -142,3 +142,19 @@ def test_choice_importance_shares_add_up():
     # the pre-existing slide makes the counterfactual the choice that matters most
     top = imp.drop_duplicates("choice").sort_values("variance_share").choice.iloc[-1]
     assert top == "counterfactual"
+
+
+def test_cached_curve_is_identical_and_cache_follows_the_panel(tmp_path):
+    panel = make_panel(effect=-0.05, noise=0.005, seed=6)
+    fresh = curve.run_curve(panel)
+    first = curve.run_curve(panel, cache=tmp_path)  # writes one JSON per specification
+    again = curve.run_curve(panel, cache=tmp_path)  # reads them back
+    assert len(list((tmp_path / "specs").glob("*.json"))) == len(spec.grid())
+    pd.testing.assert_frame_equal(first, fresh)
+    pd.testing.assert_frame_equal(again, fresh)
+
+    raw = make_panel(seed=6).reset_index(drop=True)
+    raw["month"] = raw["month"].astype(str)  # fingerprint() sees the raw CSV-like panel
+    other = raw.assign(retained=raw.retained + 1)
+    assert curve.fingerprint(raw) == curve.fingerprint(raw.copy())
+    assert curve.fingerprint(raw) != curve.fingerprint(other)

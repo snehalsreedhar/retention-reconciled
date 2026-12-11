@@ -63,7 +63,9 @@ def download(url: str, dest: Path, max_attempts: int = 50) -> bool:
                         f.write(chunk)
                         done += len(chunk)
                         if total:
-                            print(f"\r  {dest.name}: {done / 1e9:.2f} / {total / 1e9:.2f} GB", end="")
+                            print(
+                                f"\r  {dest.name}: {done / 1e9:.2f} / {total / 1e9:.2f} GB", end=""
+                            )
         except (OSError, http.client.HTTPException) as e:  # dropped/reset/timed-out connection
             print(f"\n  connection lost ({type(e).__name__}); retrying ({attempt}/{max_attempts})")
             time.sleep(min(60, 5 * attempt))
@@ -76,7 +78,9 @@ def download(url: str, dest: Path, max_attempts: int = 50) -> bool:
     print()
     have = dest.stat().st_size if dest.exists() else 0
     if total is not None and have != total:
-        print(f"  INCOMPLETE: {dest.name} has {have:,} of {total:,} bytes. Run the command again to resume.")
+        print(
+            f"  INCOMPLETE: {dest.name} has {have:,} of {total:,} bytes. Run the command again to resume."
+        )
         return False
     return True
 
