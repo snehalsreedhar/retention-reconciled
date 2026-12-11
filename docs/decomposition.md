@@ -86,3 +86,7 @@ treated as fixed.
 ## 6. Deviations
 
 *(Dated entries after the `feat: reweighting` commit.)*
+
+### 2026-12-11: none
+
+The decomposition and robustness runs follow sections 1-5 as written.
