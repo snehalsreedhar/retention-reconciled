@@ -33,8 +33,12 @@ POST = ("2022-12", "2024-05")  # primary post-period (before Staging Ground)
 LATE = ("2024-06", "2025-03")  # rest of the 365-day post-period (post_end = last_complete)
 TOP_TAGS = {"stackoverflow": 50, "math": 30, "mathoverflow": 30}
 HOUR_BLOCKS = 6  # 4-hour blocks of the UTC posting hour
-AGE_BINS = [(-1, 0, "age_same_day"), (0, 30, "age_1_30d"), (30, 365, "age_31_365d"),
-            (365, 10**6, "age_over_1y")]
+AGE_BINS = [
+    (-1, 0, "age_same_day"),
+    (0, 30, "age_1_30d"),
+    (30, 365, "age_31_365d"),
+    (365, 10**6, "age_over_1y"),
+]
 
 
 # --- data -----------------------------------------------------------------------------------
@@ -173,7 +177,9 @@ def pool_shift(df: pd.DataFrame, tags: list[str]) -> pd.DataFrame:
             r[p] = x[(per == p).to_numpy()].mean()
         sd = np.sqrt((x[(per == "ref").to_numpy()].var() + x[(per == "post").to_numpy()].var()) / 2)
         r["smd_post"] = (r["post"] - r["ref"]) / sd if sd > 0 else np.nan
-        sd_l = np.sqrt((x[(per == "ref").to_numpy()].var() + x[(per == "late").to_numpy()].var()) / 2)
+        sd_l = np.sqrt(
+            (x[(per == "ref").to_numpy()].var() + x[(per == "late").to_numpy()].var()) / 2
+        )
         r["smd_late"] = (r["late"] - r["ref"]) / sd_l if sd_l > 0 else np.nan
         rows.append(r)
     out = pd.DataFrame(rows)
@@ -235,12 +241,17 @@ def pool_figure(shift: pd.DataFrame, stem) -> None:
         ax.axvline(v, color=GRID, lw=0.8, ls="--")
     ax.hlines(y, 0, show.smd_post, color=GRID, lw=1.5)
     ax.scatter(show.smd_post, y, color=BLUE, s=28, zorder=3, label="Dec 2022 - May 2024")
-    ax.scatter(show.smd_late, y, color=ORANGE, s=18, zorder=3, marker="D",
-               label="Jun 2024 - Mar 2025")
+    ax.scatter(
+        show.smd_late, y, color=ORANGE, s=18, zorder=3, marker="D", label="Jun 2024 - Mar 2025"
+    )
     ax.set_yticks(y, show.label, fontsize=8.5, color=TEXT)
     ax.set_xlabel("Standardized difference from Jul 2020 - Nov 2021 newcomers", color=TEXT_2)
-    ax.set_title("Stack Overflow's first-question newcomers after ChatGPT, vs Jul 2020 - Nov 2021",
-                 loc="left", color=TEXT, fontsize=12)
+    ax.set_title(
+        "Stack Overflow's first-question newcomers after ChatGPT, vs Jul 2020 - Nov 2021",
+        loc="left",
+        color=TEXT,
+        fontsize=12,
+    )
     ax.legend(frameon=False, fontsize=8.5, loc="lower right")
     for sp in ("top", "right", "left"):
         ax.spines[sp].set_visible(False)

@@ -1,5 +1,5 @@
 # On Windows without make, run the python -m commands directly (they're the same).
-.PHONY: setup download convert newcomers curve test check lint
+.PHONY: setup download convert newcomers curve composition test check lint
 
 setup:
 	pip install -e ".[dev]"
@@ -15,6 +15,9 @@ newcomers:
 
 curve:
 	python -m retention.curve
+
+composition:
+	python -m retention.composition all
 
 check:
 	python -m retention.checks
