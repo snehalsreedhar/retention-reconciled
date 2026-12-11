@@ -98,3 +98,34 @@ account creation the rate falls from 13.7% to 3.7%, and on the comparison sites 
 accounts never post at all, which is why that definition is left out of the stage 2 grid.
 These are raw rates, not effects.
 
+### Stage 2: The specification curve
+
+![Newcomer retention effect across 72 pre-registered specifications](reports/figures/stage2_specification_curve.png)
+
+The published figures for newcomer retention are raw before/after differences, and on our
+data both designs reproduce: Pospisil's gives 44.0% → 29.0% (−15.0 points, against 28.5% in
+his paper), and the Research Square design applied to Stack Overflow gives −15.6. Across the
+72 pre-registered specifications in [`docs/grid.md`](docs/grid.md) (newcomer definition,
+retention outcome, counterfactual, pre-period start, post-period end), the effect of ChatGPT
+on Stack Overflow newcomer retention ranges from −4.8 to −17.9 points, with a median of −9.2:
+roughly 60% of the raw drop survives a counterfactual, and the rest is the slide that had
+already begun and the decline shared with the maths sites. All 72 intervals lie below zero,
+and the joint forced-null bootstrap rejects "no effect" on all three pre-registered
+statistics (one-sided p ≈ 0.002, the smallest 500 draws allow), so the drop is robust by the
+pre-registered rule. The primary specification (first question, any post within a year,
+gap to the maths sites, 2018 to May 2024) gives −10.0 points (−11.6 to −8.3), or 24% below
+what retention would otherwise have been. Which choice matters most is the retention window
+(90 days: −7.5 on average; 365 days: −10.7), then where the post-period ends (to May 2024:
+−8.7; to March 2025: −10.7), because the effect keeps growing; the newcomer definition makes
+no difference. Interactions account for over half of the spread: the most extreme estimates
+(down to −17.9) all extend a gap trend fitted on only 17 post-COVID months, which is the
+choice a reader should argue about. The event study breaks at December 2022 and keeps
+deepening through May 2024; against the maths sites, Stack Overflow had drifted about two
+points lower over 2018–21, which the trend options absorb. Russian Stack Overflow is a weak
+control: measured against it, the 90-day effect is only −2.9 points (−3.8 to −1.9), against
+−4.8 to −12.4 on the grid, so it fell too. One process note: tag `grid-v1` holds a superseded
+draft locked by mistake; the grid actually used was committed in code before any estimate
+and is documented, with the timeline, under Deviations in `docs/grid.md` (tag `grid-v1.1`).
+
+![Event study at the primary specification, by counterfactual](reports/figures/stage2_event_study.png)
+
