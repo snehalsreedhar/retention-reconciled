@@ -6,20 +6,23 @@ Everything needed to rebuild the exact data this project used. Fill in as you go
 
 | Field | Value |
 | --- | --- |
-| Release | `stackexchange_YYYYMMDD` (community release; must match `config.DUMP_ID`) |
-| Content up to | YYYY-MM-DD |
-| Source | archive.org item / torrent (say which) |
-| Downloaded on | |
-| Watermark status of this release | check the community list on the day you download |
+| Release | `stackexchange_20260331` (community release; must match `config.DUMP_ID`) |
+| Content up to | 2026-03-31 |
+| Source | archive.org item `stackexchange_20260331` (math: direct download; other sites: torrent of the same item) |
+| Downloaded on | 2026-12-11 |
+| Watermark status of this release | Not listed as affected by the community list (only 2025-06-30 documented); converter found 0 watermark rows in math |
 
 ## Checksums
 
 Paste from `data/raw/<DUMP_ID>/checksums.json`, and note whether each matches the
 community hash list.
 
-| File | sha256 | Bytes | Matches community list? |
-| --- | --- | --- | --- |
-| | | | |
+| File | md5 | sha256 | Bytes | Matches archive.org md5? |
+| --- | --- | --- | --- | --- |
+| math.stackexchange.com.7z | 5f6705da8dd005633a164a212fde772a | 9beb24b5cfc4a12d2e433894dfac8157f618d72fdaf475bdbd38982365d02b4a | 3,943,157,482 | Yes |
+| stackoverflow.com.7z | | | | |
+| ru.stackoverflow.com.7z | | | | |
+| mathoverflow.net.7z | | | | |
 
 ## Conversion results
 
@@ -29,7 +32,7 @@ From each site's `data/parquet/<site>/_conversion_log.json`.
 | --- | --- | --- | --- | --- | --- | --- |
 | stackoverflow | | | | | | |
 | ru_stackoverflow | | | | | | |
-| math | | | | | | |
+| math | 3,927,901 | 543,327 | 1,585,886 | 0 | 175,891 (4.5%) | angle `<a><b>` |
 | mathoverflow | | | | | | |
 
 ## Known limitations of the data
@@ -38,8 +41,9 @@ From each site's `data/parquet/<site>/_conversion_log.json`.
   Newcomers' questions are deleted more often than veterans' (closed, low-score and
   roomba-deleted questions skew new), so newcomer counts and retention are measured on a
   survivor sample. Also: a veteran whose early posts were all deleted looks like a newcomer.
-- **Deleted accounts** appear as posts with a NULL owner. They can't be linked to a user and
-  drop out of the newcomer table.
+- **Deleted accounts** appear as posts with a NULL owner (4.5% of math posts). They can't be
+  linked to a user and drop out of the newcomer table. Newcomers delete accounts more often
+  than veterans, so this is a second survivorship bias alongside deleted posts.
 - **Watermarks.** Fabricated rows were inserted into some 2025 releases; see
   `src/retention/watermarks.py` for what is filtered and why.
 
