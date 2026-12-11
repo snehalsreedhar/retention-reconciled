@@ -3,6 +3,7 @@
     python -m retention.composition pool          # has the newcomer pool changed?
     python -m retention.composition decompose     # composition vs unexplained, bootstrap
                                                   # (resumable: rerun until all draws are done)
+    python -m retention.composition robustness    # composition-adjusted stage 2 estimates
 
 Newcomer = first question on the site (stage 3 uses this definition only). Arrival features
 come from sql/arrival_features.sql and are fixed when the first question is posted.
@@ -15,13 +16,14 @@ import argparse
 import json
 import sys
 import time
+from itertools import product
 
 import duckdb
 import matplotlib.pyplot as plt
 import numpy as np
 import pandas as pd
 
-from retention import config, reweight
+from retention import config, reweight, spec
 from retention.figures import FIG_DIR, GRID, TEXT, TEXT_2
 
 OUT_DIR = config.ROOT / "reports" / "stage3"
@@ -530,12 +532,194 @@ def decomposition_figure(point: pd.DataFrame, stem) -> None:
     plt.close(fig)
 
 
+# --- robustness: composition-adjusted stage 2 estimates -------------------------------------
+
+LAST_MONTH = "2025-12"  # last arrival month with a complete 90-day window
+ROBUST_GRID = {
+    "newcomer_def": ["first_question"],
+    "outcome": list(spec.SPEC_GRID["outcome"]),
+    "counterfactual": list(spec.SPEC_GRID["counterfactual"]),
+    "pre_start": ["2020-07"],
+    "post_end": list(spec.SPEC_GRID["post_end"]),
+}
+
+
+def adjusted_panel(site: str, rebuild: bool = False) -> pd.DataFrame:
+    """Cohort panel for one site with every arrival month reweighted to the site's reference
+    mix (one logit per month). Columns as sql/cohort_panel.sql, plus retained_adj."""
+    path = CACHE / f"adjusted_panel_{site}.csv"
+    if path.exists() and not rebuild:
+        return pd.read_csv(path)
+    df, tags = load(site)
+    df = df[df.month <= pd.Period(LAST_MONTH, "M")].reset_index(drop=True)
+    X, _, _ = features(df, tags)
+    ref = (period_of(df.month) == "ref").to_numpy()
+    scale = reweight.standardize(X)
+    rows, init = [], None
+    for m in sorted(df.month.unique()):
+        cur = (df.month == m).to_numpy()
+        W = reweight.dfl_weights(X[cur], X[ref], scale=scale, init=init, trim_q=TRIM)
+        init = (W.coef, W.intercept)
+        for o in OUTCOMES:
+            y = df.loc[cur, o].astype(float).to_numpy()
+            ok = ~np.isnan(y)
+            n_c = int(ok.sum())
+            rows.append(
+                {
+                    "site": site,
+                    "newcomer_def": "first_question",
+                    "cohort_month": m.to_timestamp().date().isoformat(),
+                    "outcome": o,
+                    "newcomers": int(cur.sum()),
+                    "n_complete": n_c,
+                    "retained": float(y[ok].sum()),
+                    "retained_adj": n_c * reweight.wmean(y[ok], W.w[ok]) if n_c else 0.0,
+                }
+            )
+    out = pd.DataFrame(rows)
+    CACHE.mkdir(parents=True, exist_ok=True)
+    out.to_csv(path, index=False)
+    return out
+
+
+def _as_panel(p: pd.DataFrame, retained: str) -> pd.DataFrame:
+    q = p.drop(columns=["retained", "retained_adj"]).assign(retained=p[retained])
+    q["month"] = pd.to_datetime(q.cohort_month).dt.to_period("M")
+    return q
+
+
+def run_robustness(rebuild: bool = False) -> pd.DataFrame:
+    raw = pd.concat([adjusted_panel(s, rebuild) for s in SITES], ignore_index=True)
+    panels = {"unadjusted": _as_panel(raw, "retained"), "adjusted": _as_panel(raw, "retained_adj")}
+    stage2 = pd.read_csv(config.ROOT / "reports" / "stage2" / "curve.csv")
+    keys = list(ROBUST_GRID)
+    rows = []
+    for values in product(*ROBUST_GRID.values()):
+        s = dict(zip(keys, values))
+        r = dict(s)
+        for name, panel in panels.items():
+            e = spec.run_spec(s, panel)
+            for k in ("effect", "ci_low", "ci_high", "so_pre_rate", "so_post_rate"):
+                r[f"{k}_{name}"] = e[k]
+        r["composition_pp"] = r["effect_unadjusted"] - r["effect_adjusted"]
+        r["composition_share"] = r["composition_pp"] / r["effect_unadjusted"]
+        match = stage2[np.all([stage2[k] == v for k, v in s.items()], axis=0)]
+        r["effect_stage2"] = float(match.effect.iloc[0]) if len(match) else np.nan
+        rows.append(r)
+    out = pd.DataFrame(rows).sort_values("effect_unadjusted").reset_index(drop=True)
+    # the unadjusted panel is built from the same newcomers as stage 2, so it must agree
+    gap = (out.effect_unadjusted - out.effect_stage2).abs().max()
+    if not gap < 1e-6:
+        raise RuntimeError(f"unadjusted estimates differ from stage 2 by {gap:.2e} points")
+    OUT_DIR.mkdir(parents=True, exist_ok=True)
+    out.to_csv(OUT_DIR / "robustness.csv", index=False)
+    raw.to_csv(OUT_DIR / "adjusted_panel.csv", index=False)
+    robustness_figure(panels, out, FIG_DIR / "stage3_robustness")
+    cols = [
+        "outcome",
+        "counterfactual",
+        "post_end",
+        "effect_stage2",
+        "effect_unadjusted",
+        "effect_adjusted",
+        "composition_pp",
+        "composition_share",
+    ]
+    print(out[cols].round(3).to_string(index=False))
+    return out
+
+
+def robustness_figure(panels: dict, rob: pd.DataFrame, stem) -> None:
+    fig, (a1, a2) = plt.subplots(
+        1, 2, figsize=(13, 5.4), dpi=150, gridspec_kw={"width_ratios": [1.15, 1]}
+    )
+    # left: monthly series, Stack Overflow and the maths pool, raw vs adjusted
+    for name, ls in (("unadjusted", "-"), ("adjusted", "--")):
+        p = panels[name]
+        for sites, color, label in (
+            (spec.TREATED, BLUE, "Stack Overflow"),
+            (spec.POOL, "#00b894", "Mathematics + MathOverflow"),
+        ):
+            r = spec.site_rate(p, sites, "first_question", "any_post_365d")
+            r = r[r.index >= pd.Period(REF[0], "M")]
+            a1.plot(
+                r.index.to_timestamp(),
+                100 * r.rate,
+                color=color,
+                ls=ls,
+                lw=1.8,
+                label=f"{label}, {'as observed' if name == 'unadjusted' else 'at Jul 2020 - Nov 2021 mix'}",
+            )
+    a1.axvline(pd.Timestamp(spec.CHATGPT_RELEASE), color=TEXT_2, lw=0.8)
+    a1.axvspan(pd.Timestamp("2021-12-01"), pd.Timestamp("2022-11-30"), color=GRID, alpha=0.6)
+    a1.set_ylabel("Newcomers posting again within a year (%)", color=TEXT_2)
+    a1.set_title(
+        "Retention by arrival month, as observed and at the reference mix",
+        loc="left",
+        color=TEXT,
+        fontsize=10.5,
+    )
+    a1.legend(frameon=False, fontsize=7.5, loc="lower left")
+    # right: effects before and after adjustment, 18 specifications
+    y = np.arange(len(rob))
+    a2.errorbar(
+        rob.effect_unadjusted,
+        y + 0.15,
+        xerr=[
+            rob.effect_unadjusted - rob.ci_low_unadjusted,
+            rob.ci_high_unadjusted - rob.effect_unadjusted,
+        ],
+        fmt="o",
+        color=TEXT_2,
+        ms=4,
+        lw=0.8,
+        label="As observed (stage 2)",
+    )
+    a2.errorbar(
+        rob.effect_adjusted,
+        y - 0.15,
+        xerr=[
+            rob.effect_adjusted - rob.ci_low_adjusted,
+            rob.ci_high_adjusted - rob.effect_adjusted,
+        ],
+        fmt="D",
+        color=BLUE,
+        ms=4,
+        lw=0.8,
+        label="Composition-adjusted",
+    )
+    short = {"any_post_90d": "90d", "any_post_365d": "365d", "question_365d": "Q 365d"}
+    end = {"2024-05": "to May 2024", "last_complete": "to last"}
+    a2.set_yticks(
+        y,
+        [f"{short[r.outcome]} · {r.counterfactual} · {end[r.post_end]}" for r in rob.itertuples()],
+        fontsize=7.5,
+        color=TEXT,
+    )
+    a2.axvline(0, color=TEXT_2, lw=0.8)
+    a2.set_xlabel("Effect of ChatGPT on newcomer retention (points, 95% CI)", color=TEXT_2)
+    a2.set_title(
+        "Stage 2 effects at the reference mix: 18 specifications",
+        loc="left",
+        color=TEXT,
+        fontsize=10.5,
+    )
+    a2.legend(frameon=False, fontsize=8, loc="lower right")
+    for ax in (a1, a2):
+        for sp in ("top", "right"):
+            ax.spines[sp].set_visible(False)
+        ax.tick_params(length=0)
+    fig.tight_layout()
+    fig.savefig(stem.with_suffix(".png"))
+    plt.close(fig)
+
+
 # --- CLI ------------------------------------------------------------------------------------
 
 
 def main(argv: list[str] | None = None) -> int:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawTextHelpFormatter)
-    ap.add_argument("step", choices=["pool", "decompose", "all"])
+    ap.add_argument("step", choices=["pool", "decompose", "robustness", "all"])
     ap.add_argument("--draws", type=int, default=DRAWS, help="bootstrap draws")
     ap.add_argument("--max-seconds", type=float, help="stop drawing after this long (resumable)")
     ap.add_argument("--rebuild", action="store_true", help="re-run sql/arrival_features.sql")
@@ -548,6 +732,8 @@ def main(argv: list[str] | None = None) -> int:
             run_pool(s)
     if args.step in ("decompose", "all") and not run_decompose(args.draws, args.max_seconds):
         return 3  # bootstrap draws left: run again
+    if args.step in ("robustness", "all"):
+        run_robustness(rebuild=args.rebuild)
     return 0
 
 
