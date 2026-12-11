@@ -27,6 +27,8 @@ pip install -e ".[dev]"
 python -m retention.download      # archives + sha256 into data/raw/<dump>/
 python -m retention.convert       # streams .7z -> data/parquet/<site>/
 python -m retention.checks        # prints every data check
+python -m retention.newcomers     # stage 1: data/parquet/<site>/newcomers.parquet
+python -m retention.figures stage1
 pytest -q                         # unit tests, then data checks
 ```
 
@@ -58,3 +60,15 @@ more often than veterans', so newcomer metrics are computed on survivors. Fabric
 
 _One paragraph, written the day the stage finishes: dump release used, rows per site,
 watermark rows removed, any check that needed a tolerance and why, and anything surprising._
+
+### Stage 1: The newcomer table
+
+![Raw newcomer retention by arrival month](reports/figures/stage1_raw_retention_by_cohort.png)
+
+`sql/newcomers.sql` builds one row per site x newcomer definition x user, for arrivals from
+2020 onward: arrival date, first-question features fixed at the moment of posting, and
+retention outcomes (any post / question / answer within 90 and 365 days). An outcome is NULL
+unless its whole follow-up window lies inside the dump.
+
+_One paragraph, written the day the stage finishes._
+
