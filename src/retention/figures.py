@@ -1,12 +1,14 @@
 """Figures for the README.
 
     python -m retention.figures stage1
+    python -m retention.figures headline   # README's first figure; needs stages 2 and 3
 
 Each figure is saved as a PNG in reports/figures/ next to a CSV of the numbers behind it.
 """
 
 from __future__ import annotations
 
+import json
 import sys
 
 import duckdb
@@ -102,5 +104,132 @@ def stage1(newcomer_def: str = "first_question", outcome: str = "any_post_365d")
     print(f"wrote {stem.with_suffix('.png')} and .csv")
 
 
+def headline(stem=None) -> None:
+    """One picture of the project: published raw drops, the counterfactual-adjusted effect,
+    and the part explained by who arrived. Reads reports/stage2 and reports/stage3."""
+    import pandas as pd
+
+    stem = stem or FIG_DIR / "headline"
+    s2 = json.loads((config.ROOT / "reports" / "stage2" / "summary.json").read_text())
+    dec = pd.read_csv(config.ROOT / "reports" / "stage3" / "decomposition.csv")
+    d = dec[
+        (dec.period == "post")
+        & (dec.outcome == "any_post_365d")
+        & (dec.reference == "post_to_pre")
+        & (dec.trim == "p99.9")
+    ].iloc[0]
+    ref, prim = s2["reference_points_pp"], s2["primary"]
+    lo, hi = s2["effect_range_pp"]
+    grey, blue, orange = "#8c8c8c", "#257de0", "#f47230"
+
+    def pp(v: float) -> str:
+        return f"{v:+.1f}".replace("-", "\u2212")
+
+    rows = [  # label, point, low, high, color, value text, kind
+        (
+            "Pospisil design (raw before/after)",
+            ref["P"]["effect"],
+            *ref["P"]["ci"],
+            grey,
+            pp(ref["P"]["effect"]),
+            "raw",
+        ),
+        (
+            "Research Square design (raw before/after)",
+            ref["R"]["effect"],
+            *ref["R"]["ci"],
+            grey,
+            pp(ref["R"]["effect"]),
+            "raw",
+        ),
+        (
+            "All 72 specifications vs counterfactuals",
+            s2["median_effect_pp"],
+            lo,
+            hi,
+            blue,
+            f"median {pp(s2['median_effect_pp'])}",
+            "range",
+        ),
+        (
+            "Primary specification (95% CI)",
+            prim["effect"],
+            prim["ci_low"],
+            prim["ci_high"],
+            blue,
+            f"{pp(prim['effect'])}  ({pp(100 * prim['effect_rel'])[:-2]}%)",
+            "ci",
+        ),
+        (
+            "Composition: explained by who arrived",
+            100 * d.composition,
+            100 * d.composition_lo,
+            100 * d.composition_hi,
+            orange,
+            f"{pp(100 * d.composition)} of {pp(100 * d.raw)}",
+            "ci",
+        ),
+    ]
+    pd.DataFrame([r[:4] for r in rows], columns=["row", "effect_pp", "low_pp", "high_pp"]).to_csv(
+        stem.with_suffix(".csv"), index=False
+    )
+
+    fig, ax = plt.subplots(figsize=(10, 4), dpi=150)
+    y = list(range(len(rows)))[::-1]
+    for yi, (label, pt, a, b, color, text, kind) in zip(y, rows):
+        if kind == "range":
+            ax.hlines(yi, a, b, color=color, lw=8, alpha=0.25, capstyle="round")
+            ax.text(a, yi - 0.38, pp(a), ha="center", va="center", fontsize=8, color=TEXT_2)
+            ax.text(b, yi - 0.38, pp(b), ha="center", va="center", fontsize=8, color=TEXT_2)
+        else:
+            ax.hlines(yi, a, b, color=color, lw=1.8)
+        ax.scatter([pt], [yi], s=80, color=color, zorder=3, edgecolor="white", linewidth=2)
+        right = kind != "raw"
+        x = (b if kind == "range" else max(pt, b)) + 0.5 if right else min(pt, a) - 0.5
+        ax.text(x, yi, text, ha="left" if right else "right", va="center", fontsize=9.5, color=TEXT)
+    ax.axvline(0, color=TEXT_2, lw=0.8)
+    ax.set_yticks(y, [r[0] for r in rows], fontsize=9.5)
+    ax.set_xlim(-20, 4)
+    ax.set_ylim(-0.7, len(rows) - 0.4)
+    ax.set_xlabel("Change in newcomer retention (percentage points)", color=TEXT_2)
+    ax.xaxis.grid(True, color=GRID, lw=0.8)
+    ax.set_axisbelow(True)
+    for side in ("top", "right", "left"):
+        ax.spines[side].set_visible(False)
+    ax.spines["bottom"].set_color(GRID)
+    ax.tick_params(axis="x", colors=TEXT_2, length=0)
+    ax.tick_params(axis="y", labelcolor=TEXT, length=0)
+    fig.text(
+        0.01,
+        0.95,
+        "Raw drop \u2248 15 points  \u00b7  real effect \u2248 10  \u00b7  "
+        "due to who arrived \u2248 0",
+        color=TEXT,
+        fontsize=12.5,
+        va="top",
+    )
+    fig.text(
+        0.01,
+        0.885,
+        "Stack Overflow newcomer retention after ChatGPT: published designs, "
+        "counterfactual-adjusted estimates and the composition share, all on the same data",
+        color=TEXT_2,
+        fontsize=8.5,
+        va="top",
+    )
+    fig.text(
+        0.01,
+        0.015,
+        "First-question newcomers. Raw rows and primary: return within 365 days. The 72-spec range "
+        "also includes 90-day outcomes. Composition: share of the raw Dec 2022\u2013May 2024 drop.",
+        color=TEXT_2,
+        fontsize=7.5,
+    )
+    fig.subplots_adjust(left=0.31, right=0.97, top=0.8, bottom=0.2)
+    fig.savefig(stem.with_suffix(".png"))
+    plt.close(fig)
+    print(f"wrote {stem.with_suffix('.png')} and .csv")
+
+
 if __name__ == "__main__":
-    {"stage1": stage1}[sys.argv[1] if len(sys.argv) > 1 else "stage1"]()
+    {"stage1": stage1, "headline": headline}[sys.argv[1] if len(sys.argv) > 1 else "stage1"]()

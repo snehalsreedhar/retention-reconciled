@@ -17,10 +17,11 @@ NEWCOMERS_ARGS ?=   # e.g. --memory-limit 6GB on a small machine
 STAGE1 := reports/figures/stage1_raw_retention_by_cohort.png
 STAGE2 := reports/stage2/summary.json
 STAGE3 := reports/stage3/robustness.csv
+HEADLINE := reports/figures/headline.png
 
 .PHONY: all setup data newcomers stage1 curve composition verify check test lint clean-cache
 
-all: $(STAGE1) $(STAGE2) $(STAGE3)
+all: $(STAGE1) $(STAGE2) $(STAGE3) $(HEADLINE)
 
 setup:
 	$(PY) -m pip install -c requirements-lock.txt -e ".[dev]"
@@ -46,6 +47,10 @@ $(STAGE2): $(NEWCOMERS) sql/cohort_panel.sql src/retention/spec.py src/retention
 $(STAGE3): $(NEWCOMERS) $(STAGE2) sql/arrival_features.sql src/retention/composition.py \
 		src/retention/reweight.py
 	$(PY) -m retention.composition all
+
+# README's first figure: published raw drops vs the effect vs composition
+$(HEADLINE): $(STAGE2) $(STAGE3) src/retention/figures.py
+	$(PY) -m retention.figures headline
 
 newcomers: $(NEWCOMERS)
 stage1: $(STAGE1)

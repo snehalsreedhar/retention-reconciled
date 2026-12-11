@@ -17,6 +17,8 @@ of it is a different kind of newcomer arriving?**
   Track 90-day return monthly and 365-day return yearly, always against a benchmark of
   low-exposure sites.
 
+![Raw drop of about 15 points, real effect of about 10, and almost none of it due to who arrived](reports/figures/headline.png)
+
 **Read next:** [PM memo](docs/memo.md) (one page) · [Metric contract](docs/metric_contract.md) ·
 [Full write-up](docs/findings.md)
 
