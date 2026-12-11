@@ -1,8 +1,10 @@
 # Retention, Reconciled
 
-Published studies disagree about what ChatGPT did to Stack Overflow's newcomers. This project
-asks which analysis choices drive the disagreement, and how much of the drop is a different
-kind of newcomer arriving versus newcomers behaving differently.
+Published work agrees that Stack Overflow's newcomer retention fell sharply after ChatGPT, but
+every published figure is a raw before/after difference. This project asks how much of that
+drop survives reasonable counterfactuals (the slide that began before ChatGPT, and the fall on
+comparison sites), and how much of it is a different kind of newcomer arriving versus
+newcomers behaving differently.
 
 > Work in progress. Headline, memo and metric contract will go here at the end of stage 4.
 
@@ -27,8 +29,9 @@ pip install -e ".[dev]"
 python -m retention.download      # archives + sha256 into data/raw/<dump>/
 python -m retention.convert       # streams .7z -> data/parquet/<site>/
 python -m retention.checks        # prints every data check
-python -m retention.newcomers     # stage 1: data/parquet/<site>/newcomers.parquet
+python -m retention.newcomers     # stage 1: data/parquet/<site>/newcomers.parquet (arrivals from 2018)
 python -m retention.figures stage1
+python -m retention.curve         # stage 2 (only after the grid-v1 tag): reports/stage2/
 pytest -q                         # unit tests, then data checks
 ```
 

@@ -1,5 +1,5 @@
 # On Windows without make, run the python -m commands directly (they're the same).
-.PHONY: setup download convert test check lint
+.PHONY: setup download convert newcomers curve test check lint
 
 setup:
 	pip install -e ".[dev]"
@@ -9,6 +9,12 @@ download:
 
 convert:
 	python -m retention.convert
+
+newcomers:
+	python -m retention.newcomers
+
+curve:
+	python -m retention.curve
 
 check:
 	python -m retention.checks

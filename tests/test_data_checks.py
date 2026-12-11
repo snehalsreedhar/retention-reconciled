@@ -49,10 +49,11 @@ def test_newcomer_table(site_dir):
           COUNT(*) FILTER (WHERE NOT complete_90d  AND any_post_90d  IS NOT NULL)  AS partial_90d,
           COUNT(*) FILTER (WHERE complete_365d AND any_post_365d IS NULL)          AS missing_outcome,
           COUNT(*) - COUNT(DISTINCT (newcomer_def, user_id))                       AS duplicates,
-          COUNT(*) FILTER (WHERE arrived_at < TIMESTAMP '{config.TEXT_SINCE}')     AS too_early,
+          COUNT(*) FILTER (WHERE arrived_at < TIMESTAMP '{config.ARRIVALS_FROM}')  AS too_early,
           COUNT(*) FILTER (WHERE newcomer_def = 'first_question'
                              AND first_q_id IS DISTINCT FROM arrival_post_id)      AS wrong_arrival_post,
-          COUNT(*) FILTER (WHERE newcomer_def = 'first_question' AND n_tags IS NULL) AS missing_features
+          COUNT(*) FILTER (WHERE newcomer_def = 'first_question' AND n_tags IS NULL
+                             AND arrived_at >= TIMESTAMP '{config.TEXT_SINCE}') AS missing_features
         FROM '{path}'
         """
     ).fetchall()[0]

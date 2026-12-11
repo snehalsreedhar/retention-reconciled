@@ -2,8 +2,8 @@
 --
 -- Variables (set by src/retention/newcomers.py):
 --   slim_path, text_path, users_path   parquet files for ONE site
---   arrivals_from                       first arrival date kept (= TEXT_SINCE, so every
---                                       first question has its text for arrival features)
+--   arrivals_from                       first arrival date kept (config.ARRIVALS_FROM, 2018);
+--                                       arrival features exist only from TEXT_SINCE (2020)
 --   dump_end                            exclusive end of the data: dump date + 1 day
 --
 -- Three newcomer definitions, because the stage 2 grid varies them:
@@ -80,7 +80,7 @@ activity AS (
     GROUP BY a.newcomer_def, a.user_id
 ),
 
--- Arrival features of the first question (text exists for questions since arrivals_from).
+-- Arrival features of the first question (text exists for questions since TEXT_SINCE).
 features AS (
     SELECT Id                                      AS first_q_id,
            len(Tags)                               AS n_tags,

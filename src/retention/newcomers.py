@@ -44,7 +44,7 @@ def connect(memory_limit: str | None = None) -> duckdb.DuckDBPyConnection:
 def build_site(
     site_dir: Path,
     con: duckdb.DuckDBPyConnection,
-    arrivals_from: str = config.TEXT_SINCE,
+    arrivals_from: str = config.ARRIVALS_FROM,
     dump_end: str | None = None,
 ) -> dict:
     out = site_dir / "newcomers.parquet"
@@ -88,12 +88,17 @@ def main(argv: list[str] | None = None) -> int:
     )
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawTextHelpFormatter)
     ap.add_argument("--sites", nargs="+", default=sites, choices=sites)
+    ap.add_argument(
+        "--arrivals-from",
+        default=config.ARRIVALS_FROM,
+        help=f"first arrival date kept (default {config.ARRIVALS_FROM})",
+    )
     ap.add_argument("--memory-limit", help="e.g. 6GB; DuckDB spills to data/tmp beyond it")
     args = ap.parse_args(argv)
     con = connect(args.memory_limit)
     for site in args.sites:
         print(f"[{site}] newcomers")
-        build_site(config.PARQUET_DIR / site, con)
+        build_site(config.PARQUET_DIR / site, con, arrivals_from=args.arrivals_from)
     return 0
 
 

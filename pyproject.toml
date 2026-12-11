@@ -8,11 +8,12 @@ dependencies = [
     "pyarrow>=16",
     "lxml>=5",
     "matplotlib>=3.8",
+    "numpy>=1.26",
     "pandas>=2",
 ]
 
 [project.optional-dependencies]
-dev = ["pytest>=8", "ruff>=0.6"]
+dev = ["pytest>=8", "ruff>=0.6", "statsmodels>=0.14"]
 
 [build-system]
 requires = ["setuptools>=68"]

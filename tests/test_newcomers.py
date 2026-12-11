@@ -6,6 +6,7 @@ from pathlib import Path
 from types import SimpleNamespace
 
 import duckdb
+import pandas as pd
 import pyarrow as pa
 import pyarrow.parquet as pq
 import pytest
@@ -139,3 +140,37 @@ def test_no_outcome_without_full_window(table):
             assert (r.any_post_90d, r.question_90d, r.answer_90d) == (None, None, None)
     keys = [(r.newcomer_def, r.user_id) for r in all_rows]
     assert len(keys) == len(set(keys))
+
+
+def test_cohort_panel_counts_and_question_first_definition(table, tmp_path_factory):
+    """sql/cohort_panel.sql on the fixture: counts per month, and user 5 (answered before
+    asking) is not a question-first newcomer."""
+    from retention import config
+
+    _, all_rows = table
+    site_dir = next(
+        p
+        for p in tmp_path_factory.getbasetemp().glob("site*")
+        if (p / "newcomers.parquet").exists()
+    )
+    con = duckdb.connect()
+    con.execute(f"SET VARIABLE newcomers_glob = '{(site_dir / 'newcomers.parquet').as_posix()}'")
+    panel = con.execute((config.ROOT / "sql" / "cohort_panel.sql").read_text()).fetchdf()
+
+    fp = panel[(panel.newcomer_def == "first_post") & (panel.outcome == "any_post_365d")]
+    qf = panel[
+        (panel.newcomer_def == "first_post_question_first") & (panel.outcome == "any_post_365d")
+    ]
+    assert fp.newcomers.sum() == sum(1 for r in all_rows if r.newcomer_def == "first_post")
+    assert qf.newcomers.sum() == sum(
+        1 for r in all_rows if r.newcomer_def == "first_post" and not r.first_post_was_answer
+    )
+    assert (panel.n_complete <= panel.newcomers).all()
+    assert (panel.retained <= panel.n_complete).all()
+    # user 4 arrived 2022-06 and has no complete year: counted as a newcomer, not complete
+    jun = panel[
+        (panel.newcomer_def == "first_question")
+        & (panel.outcome == "any_post_365d")
+        & (pd.to_datetime(panel.cohort_month) == "2022-06-01")
+    ]
+    assert jun.newcomers.sum() == 1 and jun.n_complete.sum() == 0

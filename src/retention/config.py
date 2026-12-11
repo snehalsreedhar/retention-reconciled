@@ -24,6 +24,11 @@ ARCHIVE_BASE_URL = f"https://archive.org/download/{DUMP_ID}/{DUMP_ID}"
 # someone is a newcomer in 2021 requires knowing they never posted in 2015.
 TEXT_SINCE = "2020-01-01"
 
+# First arrival month kept in the newcomer table. Stage 2 needs retention outcomes from 2018 so
+# the pre-period can match the published studies; arrival features (which need text) are NULL
+# before TEXT_SINCE, and stage 3 uses arrivals from TEXT_SINCE only.
+ARRIVALS_FROM = "2018-01-01"
+
 # Earliest plausible CreationDate on any site (Stack Overflow's public launch).
 NETWORK_EPOCH = "2008-07-31"
 
